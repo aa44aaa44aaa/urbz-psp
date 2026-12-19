@@ -1,0 +1,25 @@
+# Copyrighted ROM & extracted binary assets (NEVER commit to Git!)
+*.gba
+assets/
+
+# Build outputs & local executables
+build_psp/
+dist_psp/
+*.exe
+*.o
+*.elf
+*.prx
+*.PBP
+*.SFO
+*.dat
+*.ppm
+
+# Temporary root screenshots (showcase PNGs live in docs/screenshots/)
+p2_*.png
+p3_*.png
+p4_*.png
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
