@@ -130,6 +130,7 @@ int main(int argc, char** argv) {
     else if (start_screen == "quiz") { game.set_screen(GameScreen::CREATE_A_BOD); game.set_cab_phase(2); }
     else if (start_screen == "name") { game.set_screen(GameScreen::CREATE_A_BOD); game.set_cab_phase(3); }
     else if (start_screen == "cinematic") game.set_screen(GameScreen::INTRO_CINEMATIC);
+    else if (start_screen == "minigame") game.set_screen(GameScreen::MINIGAME_WINDOWS);
     else if (start_screen == "play") game.set_screen(GameScreen::PLAYING);
     if (preview_opening) game.force_opening_scene_preview();
     if (preview_dialog) game.force_dialog_preview();

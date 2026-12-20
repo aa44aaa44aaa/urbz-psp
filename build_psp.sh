@@ -25,7 +25,7 @@ echo "==> Compilando src/urbz_game.cpp y src/platform_psp.cpp para PSP (MIPS All
 PSPSDK="$PSPDEV/psp/sdk"
 CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -G0 -fno-exceptions -fno-rtti -D_PSP_FW_VERSION=600 -I$PSPSDK/include"
 LDFLAGS="-L$PSPSDK/lib -specs=$PSPSDK/lib/prxspecs -Wl,-q,-T$PSPSDK/lib/linkfile.prx -Wl,-zmax-page-size=128"
-LIBS="$PSPSDK/lib/prxexports.o -lstdc++ -lm -lpspaudio -lpspdebug -lpspdisplay -lpspge -lpspctrl -lpsprtc"
+LIBS="$PSPSDK/lib/prxexports.o -lstdc++ -lm -lpspaudio -lpsppower -lpspdebug -lpspdisplay -lpspge -lpspctrl -lpsprtc"
 
 psp-g++ $CXXFLAGS -c src/urbz_game.cpp -o build_psp/urbz_game.o
 psp-g++ $CXXFLAGS -c src/platform_psp.cpp -o build_psp/platform_psp.o
@@ -43,11 +43,13 @@ PIC1_ARG="NULL"
 
 pack-pbp build_psp/EBOOT.PBP build_psp/PARAM.SFO "$ICON_ARG" NULL NULL "$PIC1_ARG" NULL build_psp/urbz_psp.prx NULL
 
-echo "==> Empaquetando dist_psp/URBZ_PSP/ lista para Memory Stick..."
+echo "==> Empaquetando dist_psp/URBZ_PSP/ lista para Memory Stick (solo ~18 archivos: UPAK + rooms + audio)..."
 rm -rf dist_psp/URBZ_PSP
-mkdir -p dist_psp/URBZ_PSP/assets
+mkdir -p dist_psp/URBZ_PSP/assets/psp_pack
 cp build_psp/EBOOT.PBP dist_psp/URBZ_PSP/EBOOT.PBP
-cp -r assets/psp_pack dist_psp/URBZ_PSP/assets/psp_pack
+cp assets/psp_pack/urbz_core.upak dist_psp/URBZ_PSP/assets/psp_pack/urbz_core.upak
+cp -r assets/psp_pack/rooms dist_psp/URBZ_PSP/assets/psp_pack/rooms
+cp -r assets/psp_pack/audio dist_psp/URBZ_PSP/assets/psp_pack/audio
 
 ls -lh dist_psp/URBZ_PSP/EBOOT.PBP
 du -sh dist_psp/URBZ_PSP

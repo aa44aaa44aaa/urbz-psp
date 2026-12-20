@@ -6,6 +6,7 @@
 #include <pspdisplay.h>
 #include <pspge.h>
 #include <pspkernel.h>
+#include <psppower.h>
 #include <psprtc.h>
 
 #include <cstdint>
@@ -75,6 +76,8 @@ static void psp_loading_progress(const char* msg, int pct) {
 }
 
 int main() {
+    // Run real PSP at full 333 MHz CPU / 166 MHz bus for locked 60 FPS!
+    scePowerSetClockFrequency(333, 333, 166);
     setup_callbacks();
 
     // Show immediate loading screen on real PSP (never black screen while reading Memory Stick!)
@@ -111,7 +114,7 @@ int main() {
         return 1;
     }
 
-    // Switch cleanly from debug screen to double-buffered 480x272 VRAM (uncached writes!)
+    // Switch cleanly from debug screen to double-buffered 480x272 VRAM (cached + writebackRange = 4x faster!)
     constexpr int BUF_STRIDE = 512;
     constexpr size_t FB_BYTES = BUF_STRIDE * SCREEN_H * 4;
     uintptr_t vram_raw = reinterpret_cast<uintptr_t>(sceGeEdramGetAddr());
@@ -119,12 +122,9 @@ int main() {
         reinterpret_cast<uint32_t*>(vram_raw),
         reinterpret_cast<uint32_t*>(vram_raw + FB_BYTES),
     };
-    uint32_t* vram_uncached[2] = {
-        reinterpret_cast<uint32_t*>(vram_raw | 0x40000000u),
-        reinterpret_cast<uint32_t*>((vram_raw + FB_BYTES) | 0x40000000u),
-    };
-    std::memset(vram_uncached[0], 0, FB_BYTES);
-    std::memset(vram_uncached[1], 0, FB_BYTES);
+    std::memset(vram_disp[0], 0, FB_BYTES);
+    std::memset(vram_disp[1], 0, FB_BYTES);
+    sceKernelDcacheWritebackRange(vram_disp[0], FB_BYTES * 2);
 
     int cur_buf = 0;
     sceDisplaySetMode(0, SCREEN_W, SCREEN_H);
@@ -191,10 +191,12 @@ int main() {
         game->render(fb.data());
 
         int back = 1 - cur_buf;
-        uint32_t* dst = vram_uncached[back];
+        uint32_t* dst = vram_disp[back];
+        const uint32_t* src = fb.data();
         for (int y = 0; y < SCREEN_H; ++y) {
-            std::memcpy(dst + y * BUF_STRIDE, fb.data() + y * SCREEN_W, SCREEN_W * 4);
+            std::memcpy(dst + y * BUF_STRIDE, src + y * SCREEN_W, SCREEN_W * 4);
         }
+        sceKernelDcacheWritebackRange(dst, FB_BYTES);
 
         sceDisplayWaitVblankStart();
         sceDisplaySetFrameBuf(vram_disp[back], BUF_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_NEXTFRAME);

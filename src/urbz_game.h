@@ -41,6 +41,7 @@ struct GbaFont {
     std::vector<uint8_t> data;
 
     bool load(const std::string& path);
+    bool load_mem(const uint8_t* ptr, size_t len);
     int measure(const std::string& utf8, int scale = 1) const;
 };
 
@@ -53,6 +54,8 @@ struct RealRoom {
     int col_h = 0;
     std::vector<uint16_t> bg16;    // ABGR1555: Layer 0 + Layer 1
     std::vector<uint16_t> fg16;    // ABGR1555 (bit15=alpha): Layer 2 foreground overlay
+    std::vector<uint16_t> fg_min_x; // Per-row leftmost opaque Layer-2 pixel (for fast 60 FPS culling!)
+    std::vector<uint16_t> fg_max_x; // Per-row rightmost opaque Layer-2 pixel (0 = empty row)
     std::vector<uint8_t> col_grid; // 8x8px real GBA collision grid (bits 0..5=type, bit6=L2 flag)
 
     bool load(const std::string& path);
@@ -65,6 +68,7 @@ struct RealRoom {
 struct StringBank {
     std::vector<std::string> strings;
     bool load(const std::string& path);
+    bool load_mem(const uint8_t* ptr, size_t len);
     const std::string& get(size_t idx) const;
 };
 
@@ -90,6 +94,7 @@ enum class GameScreen {
     TITLE,
     CREATE_A_BOD,
     INTRO_CINEMATIC,
+    MINIGAME_WINDOWS,
     PLAYING
 };
 
@@ -105,7 +110,9 @@ struct UrbAppearance {
 };
 
 bool load_utex(const std::string& path, Sprite& out);
+bool load_utex_mem(const uint8_t* ptr, size_t len, Sprite& out);
 bool load_u8tx(const std::string& path, IndexedSprite& out);
+bool load_u8tx_mem(const uint8_t* ptr, size_t len, IndexedSprite& out);
 
 class UrbzGame {
 public:
@@ -219,7 +226,11 @@ private:
     GbaFont font_ui_;
     GbaFont font_big_;
 
-    // Real ROM UI Sprites & Portraits
+    // Real ROM UI Sprites, Intro Splashes & Portraits
+    Sprite ui_splash_ea_;
+    Sprite ui_splash_maxis_;
+    Sprite ui_intro_tower_;
+    Sprite ui_job_window_art_;
     Sprite ui_title_bg_;
     Sprite ui_title_static_[5];
     Sprite ui_title_logo_es_;
@@ -234,6 +245,21 @@ private:
     Sprite ui_bubble_excl_;
     Sprite ui_plumbob_[8];
     Sprite portraits_[20];
+
+    // Interactive Window-Washing Minigame state (real King Tower 0x02523CC!)
+    struct Smudge { float x, y; bool clean; };
+    struct BirdDrop { float x, y, vy; bool active; };
+    bool mg_intro_card_ = true;
+    float mg_player_x_ = 240.0f;
+    float mg_scroll_y_ = 0.0f;
+    float mg_timer_ = 0.0f;
+    float mg_wipe_timer_ = 0.0f;
+    int mg_cleaned_ = 0;
+    int mg_hits_ = 0;
+    std::vector<Smudge> mg_smudges_;
+    std::vector<BirdDrop> mg_drops_;
+    void start_window_minigame();
+    void render_window_minigame(uint32_t* fb);
 
     // Real Krawall GBA Soundtrack & SFX
     PcmClip bgm_clips_[3]; // 0=title, 1=urbania, 2=chill
