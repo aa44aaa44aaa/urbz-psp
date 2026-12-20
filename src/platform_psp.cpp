@@ -2,17 +2,21 @@
 
 #include <pspaudio.h>
 #include <pspctrl.h>
+#include <pspdebug.h>
 #include <pspdisplay.h>
 #include <pspge.h>
 #include <pspkernel.h>
 #include <psprtc.h>
 
+#include <cstdint>
 #include <cstring>
+#include <memory>
 #include <vector>
 
-PSP_MODULE_INFO("URBZ_PSP", 0, 3, 0);
+PSP_MODULE_INFO("URBZ_PSP", 0, 3, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_KB(-1024);
+PSP_MAIN_THREAD_STACK_SIZE_KB(256);
+PSP_HEAP_SIZE_KB(-2048);
 
 static volatile int g_running = 1;
 static UrbzGame* g_game_ptr = nullptr;
@@ -57,32 +61,77 @@ static void setup_callbacks() {
     if (thid >= 0) sceKernelStartThread(thid, 0, nullptr);
 }
 
+static void psp_loading_progress(const char* msg, int pct) {
+    pspDebugScreenSetXY(2, 6);
+    pspDebugScreenSetTextColor(0x00FFFFFF);
+    pspDebugScreenPrintf("[%3d%%] %-46s", pct, msg);
+
+    pspDebugScreenSetXY(2, 8);
+    pspDebugScreenSetTextColor(0x00FFCC66);
+    int bars = (pct * 40) / 100;
+    pspDebugScreenPrintf("[");
+    for (int i = 0; i < 40; ++i) pspDebugScreenPrintf(i < bars ? "#" : ".");
+    pspDebugScreenPrintf("]");
+}
+
 int main() {
     setup_callbacks();
+
+    // Show immediate loading screen on real PSP (never black screen while reading Memory Stick!)
+    pspDebugScreenInit();
+    pspDebugScreenSetBackColor(0x00381020);
+    pspDebugScreenClear();
+    pspDebugScreenSetXY(2, 2);
+    pspDebugScreenSetTextColor(0x0066E8FF);
+    pspDebugScreenPrintf("LOS URBZ: SIMS EN LA CIUDAD - PSP EDITION (480x272)");
+    pspDebugScreenSetXY(2, 4);
+    pspDebugScreenSetTextColor(0x00E0C8FF);
+    pspDebugScreenPrintf("Cargando datos desde Memory Stick...");
 
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
-    constexpr int BUF_STRIDE = 512;
-    constexpr size_t FB_BYTES = BUF_STRIDE * SCREEN_H * 4;
-    uint8_t* vram_base = reinterpret_cast<uint8_t*>(sceGeEdramGetAddr());
-    uint32_t* vram_buf[2] = {
-        reinterpret_cast<uint32_t*>(vram_base),
-        reinterpret_cast<uint32_t*>(vram_base + FB_BYTES),
-    };
-    int cur_buf = 0;
-
-    sceDisplaySetMode(0, SCREEN_W, SCREEN_H);
-    sceDisplaySetFrameBuf(vram_buf[0], BUF_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_IMMEDIATE);
-
-    UrbzGame game;
-    if (!game.init("assets/psp_pack", "urbz_save.dat")) {
+    std::unique_ptr<UrbzGame> game(new UrbzGame());
+    if (!game->init("assets/psp_pack", "urbz_save.dat", psp_loading_progress)) {
+        pspDebugScreenSetXY(2, 12);
+        pspDebugScreenSetTextColor(0x005555FF);
+        pspDebugScreenPrintf("ERROR: No se encontro 'assets/psp_pack/fonts/'!");
+        pspDebugScreenSetXY(2, 14);
+        pspDebugScreenSetTextColor(0x00FFFFFF);
+        pspDebugScreenPrintf("Copia la carpeta completa URBZ_PSP a ms0:/PSP/GAME/URBZ_PSP/");
+        pspDebugScreenSetXY(2, 16);
+        pspDebugScreenPrintf("Pulsa cualquier boton para salir...");
+        SceCtrlData pad{};
+        while (g_running) {
+            sceCtrlReadBufferPositive(&pad, 1);
+            if (pad.Buttons != 0) break;
+            sceDisplayWaitVblankStart();
+        }
         sceKernelExitGame();
         return 1;
     }
-    g_game_ptr = &game;
 
-    int audio_thid = sceKernelCreateThread("urbz_audio", psp_audio_thread, 0x12, 0x4000, 0, nullptr);
+    // Switch cleanly from debug screen to double-buffered 480x272 VRAM (uncached writes!)
+    constexpr int BUF_STRIDE = 512;
+    constexpr size_t FB_BYTES = BUF_STRIDE * SCREEN_H * 4;
+    uintptr_t vram_raw = reinterpret_cast<uintptr_t>(sceGeEdramGetAddr());
+    uint32_t* vram_disp[2] = {
+        reinterpret_cast<uint32_t*>(vram_raw),
+        reinterpret_cast<uint32_t*>(vram_raw + FB_BYTES),
+    };
+    uint32_t* vram_uncached[2] = {
+        reinterpret_cast<uint32_t*>(vram_raw | 0x40000000u),
+        reinterpret_cast<uint32_t*>((vram_raw + FB_BYTES) | 0x40000000u),
+    };
+    std::memset(vram_uncached[0], 0, FB_BYTES);
+    std::memset(vram_uncached[1], 0, FB_BYTES);
+
+    int cur_buf = 0;
+    sceDisplaySetMode(0, SCREEN_W, SCREEN_H);
+    sceDisplaySetFrameBuf(vram_disp[0], BUF_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_IMMEDIATE);
+
+    g_game_ptr = game.get();
+    int audio_thid = sceKernelCreateThread("urbz_audio", psp_audio_thread, 0x18, 0x4000, THREAD_ATTR_USER, nullptr);
     if (audio_thid >= 0) sceKernelStartThread(audio_thid, 0, nullptr);
 
     std::vector<uint32_t> fb(SCREEN_W * SCREEN_H, 0xFF000000u);
@@ -98,6 +147,7 @@ int main() {
         sceRtcGetCurrentTick(&now_tick);
         float dt = static_cast<float>((now_tick - prev_tick) / tick_res);
         prev_tick = now_tick;
+        if (dt < 0.0f || dt > 0.1f) dt = 0.016f;
 
         SceCtrlData pad{};
         sceCtrlPeekBufferPositive(&pad, 1);
@@ -137,22 +187,22 @@ int main() {
 
         prev_a_up = a_up; prev_a_dn = a_dn; prev_a_lt = a_lt; prev_a_rt = a_rt;
 
-        game.update(dt, in);
-        game.render(fb.data());
+        game->update(dt, in);
+        game->render(fb.data());
 
         int back = 1 - cur_buf;
-        uint32_t* dst = vram_buf[back];
+        uint32_t* dst = vram_uncached[back];
         for (int y = 0; y < SCREEN_H; ++y) {
             std::memcpy(dst + y * BUF_STRIDE, fb.data() + y * SCREEN_W, SCREEN_W * 4);
         }
-        sceKernelDcacheWritebackAll();
 
         sceDisplayWaitVblankStart();
-        sceDisplaySetFrameBuf(vram_buf[back], BUF_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_NEXTFRAME);
+        sceDisplaySetFrameBuf(vram_disp[back], BUF_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_8888, PSP_DISPLAY_SETBUF_NEXTFRAME);
         cur_buf = back;
     }
 
     g_game_ptr = nullptr;
+    if (audio_thid >= 0) sceKernelWaitThreadEnd(audio_thid, nullptr);
     sceKernelExitGame();
     return 0;
 }

@@ -24,8 +24,8 @@ echo "==> Compilando src/urbz_game.cpp y src/platform_psp.cpp para PSP (MIPS All
 
 PSPSDK="$PSPDEV/psp/sdk"
 CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -G0 -fno-exceptions -fno-rtti -D_PSP_FW_VERSION=600 -I$PSPSDK/include"
-LDFLAGS="-L$PSPSDK/lib -specs=$PSPSDK/lib/prxspecs -Wl,-q,-T$PSPSDK/lib/linkfile.prx"
-LIBS="$PSPSDK/lib/prxexports.o -lpspaudio -lpspdisplay -lpspge -lpspctrl -lpsprtc -lpspdebug -lpspkernel -lpspuser -lstdc++ -lm -lc"
+LDFLAGS="-L$PSPSDK/lib -specs=$PSPSDK/lib/prxspecs -Wl,-q,-T$PSPSDK/lib/linkfile.prx -Wl,-zmax-page-size=128"
+LIBS="$PSPSDK/lib/prxexports.o -lstdc++ -lm -lpspaudio -lpspdebug -lpspdisplay -lpspge -lpspctrl -lpsprtc"
 
 psp-g++ $CXXFLAGS -c src/urbz_game.cpp -o build_psp/urbz_game.o
 psp-g++ $CXXFLAGS -c src/platform_psp.cpp -o build_psp/platform_psp.o

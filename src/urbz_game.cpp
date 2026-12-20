@@ -587,10 +587,15 @@ void UrbzGame::build_character_palettes(const UrbAppearance& app,
 // Init, Screen Switching & Dynamic Room Population
 // ============================================================================
 
-bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) {
+bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path, ProgressCb on_progress) {
+    auto report = [&](const char* msg, int pct) {
+        if (on_progress) on_progress(msg, pct);
+    };
     asset_dir_ = asset_dir;
     save_path_ = save_path;
     gba_fb_.assign(GBA_W * GBA_H, 0xFF000000u);
+
+    report("Cargando textos y fuentes GBA...", 10);
 
     // Check if save v2 already exists
     if (FILE* sf = std::fopen(save_path_.c_str(), "rb")) {
@@ -611,6 +616,8 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
         std::fprintf(stderr, "Error cargando fuentes reales GBA (.ufnt) desde %s/fonts\n", asset_dir.c_str());
         return false;
     }
+
+    report("Cargando interfaz y retratos 3D...", 25);
 
     char path_buf[256];
     load_utex(asset_dir + "/ui/title_bg.utex", ui_title_bg_);
@@ -638,6 +645,7 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
         load_utex(path_buf, portraits_[i]);
     }
 
+    report("Cargando musica y SFX Krawall...", 45);
     bgm_clips_[0].load(asset_dir + "/audio/bgm_title.upcm");
     bgm_clips_[1].load(asset_dir + "/audio/bgm_urbania.upcm");
     bgm_clips_[2].load(asset_dir + "/audio/bgm_chill.upcm");
@@ -646,6 +654,8 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
     sfx_clips_[2].load(asset_dir + "/audio/sfx_cash.upcm");
     sfx_clips_[3].load(asset_dir + "/audio/sfx_talk.upcm");
     audio_ready_ = true;
+
+    report("Cargando sprites de Urbz...", 65);
 
     const char* g_names[2] = { "male", "female" };
     for (int g = 0; g < 2; ++g) {
@@ -683,6 +693,7 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
         }
     }
 
+    report("Cargando muebles y escenarios...", 85);
     furn_sprites_.resize(86);
     for (int i = 0; i < 86; ++i) {
         std::snprintf(path_buf, sizeof(path_buf), "%s/sprites/furniture/furn_%02d.utex", asset_dir.c_str(), i);
@@ -695,6 +706,7 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
     screen_ = GameScreen::INTRO_SPLASH;
     splash_timer_ = 0.0f;
     play_bgm(0);
+    report("Listo! Iniciando...", 100);
     return true;
 }
 

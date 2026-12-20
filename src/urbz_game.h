@@ -109,7 +109,9 @@ bool load_u8tx(const std::string& path, IndexedSprite& out);
 
 class UrbzGame {
 public:
-    bool init(const std::string& asset_dir, const std::string& save_path = "urbz_save.dat");
+    using ProgressCb = void(*)(const char* msg, int pct);
+    bool init(const std::string& asset_dir, const std::string& save_path = "urbz_save.dat",
+              ProgressCb on_progress = nullptr);
     void set_screen(GameScreen s);
     void set_cab_phase(int phase);
     void set_room(int room_idx, bool do_fade = false, float custom_x = -1.0f, float custom_y = -1.0f);
