@@ -8,21 +8,33 @@ Reimplementación portable en **C++17** del motor de ***The Urbz: Sims in the Ci
 
 ## Capturas (480×272 nativo · 100% assets reales de la ROM)
 
-| Pantalla de Título (Español oficial) | Crear-un-Urb (Paleta viva en tiempo real) |
+| Pantalla de Título (Español oficial) | Crear-un-Urb (4 fases + sombra real) |
 | :---: | :---: |
 | ![Título](docs/screenshots/01_title.png) | ![Crear-un-Urb](docs/screenshots/02_create_a_bod.png) |
 
-| Apartamento de Urbania (Room 19) | Torre King - Vestíbulo + Retrato 3D (Room 45) |
+| Test de Grupo Rep (Preguntas oficiales ROM) | Teclado Virtual GBA (Ponle nombre al Urb) |
 | :---: | :---: |
-| ![Apartamento](docs/screenshots/03_apartment.png) | ![Torre King Vestíbulo](docs/screenshots/04_king_tower_lobby.png) |
+| ![Test Grupo Rep](docs/screenshots/09_rep_quiz.png) | ![Teclado Nombre](docs/screenshots/10_name_keyboard.png) |
 
-| Torre King - Azotea + Papá Ricachón (Room 0) | Plaza de Urbania (Room 16) |
+| Cinemática de Intro ("¡Mira! Miniópolis...") | Escena Inicial: Cris Cardo + Diálogo Ramificado |
 | :---: | :---: |
-| ![Torre King Azotea](docs/screenshots/05_king_tower_rooftop.png) | ![Plaza de Urbania](docs/screenshots/06_urbania_plaza.png) |
+| ![Cinemática Intro](docs/screenshots/11_intro_cinematic.png) | ![Escena Inicial Cris Cardo](docs/screenshots/12_opening_cris.png) |
 
-| SimQuarter - Glasstown + Abuela Hattie (Room 13) | Pantano del Bayou (Room 1) |
+| Menú START (Objetivos / Rep / Bolsillos / Ciudad) | Ático Incompleto (Room 19) |
 | :---: | :---: |
-| ![SimQuarter](docs/screenshots/07_simquarter.png) | ![Bayou](docs/screenshots/08_bayou.png) |
+| ![Menú START](docs/screenshots/13_start_objectives.png) | ![Apartamento](docs/screenshots/03_apartment.png) |
+
+| Torre del Rey - Vestíbulo + Retrato 3D (Room 45) | Torre del Rey - Azotea + Tío Millonetis (Room 0) |
+| :---: | :---: |
+| ![Torre King Vestíbulo](docs/screenshots/04_king_tower_lobby.png) | ![Torre King Azotea](docs/screenshots/05_king_tower_rooftop.png) |
+
+| Plaza de Miniópolis (Room 16) | Barriada Sim + Yaya Bernarda (Room 13) |
+| :---: | :---: |
+| ![Plaza de Urbania](docs/screenshots/06_urbania_plaza.png) | ![SimQuarter](docs/screenshots/07_simquarter.png) |
+
+| Pantano del Bayou (Room 1) | |
+| :---: | :---: |
+| ![Bayou](docs/screenshots/08_bayou.png) | |
 
 ---
 
@@ -42,14 +54,14 @@ Reimplementación portable en **C++17** del motor de ***The Urbz: Sims in the Ci
     9. *SimQuarter - Glasstown* (Room 13)
     10. *Pantano del Bayou* (Room 1)
   - **Profundidad real por capas (`Layer 0/1` + `Layer 2`):** barandillas de escaleras, farolas y vallas se dibujan delante del Urb igual que en la GBA.
-  - **Colisiones reales de 8×8 píxeles (`r[12]` / `r[13]`):** física con deslizamiento suave a lo largo de muros isométricos y escaleras.
-  - **20 Retratos 3D originales (`0x00F9`)** integrados en el sistema de diálogos con personajes icónicos (*Papá Ricachón, Darius, Lily Gates, Lincoln Broadsheet, Giusseppe Mezzoalto, Abuela Hattie, Roxanna Moxie, Ewan Watahmee, Misty Waters, Luthor, Fantasma Pritchard*).
-  - **Música y SFX reales del motor Krawall (`0x144EC50` / `0x148F560`):** 3 pistas reales renderizadas desde los módulos S3M/XM originales + efectos de menú, Simoleons y voz Simlish, mezclados en tiempo real por `waveOut` (Windows) y `sceAudio` a 44100 Hz (PSP).
-  - **3 Fuentes bitmap proporcionales reales de GBA (`0x072240`):** con sombra negra, acentos/ñ y el símbolo real `§` de Simoleon.
-  - **Crear-un-Urb completo:** Chico/Chica, 4 tonos de piel, 4 peinados OAM reales por género, 6 colores de pelo y 6 estilos de ropa con recolorado indexado en tiempo real.
-  - **HUD inferior original (`0x00E44EC`):** los 8 iconos de necesidades (*Hambre, Higiene, Energía, Social, Comodidad, Vejiga, Diversión, Habitación*), reloj, Simoleons, Plumbob verde giratorio (`0x0FE7D8`) y bocadillo `!` (`0x06E4C0`).
-  - **Modo Compra (85 muebles reales)** con paletas originales dereferenciadas (`0x007A350`).
-  - **Sistema de Guardado (`urbz_save.dat`):** persiste apariencia, ubicación, Simoleons, reloj, necesidades, relaciones y muebles comprados, con menú `Continuar / Nueva Partida` en la pantalla de título.
+  - **Físicas y colisiones sub-píxel 2:1 exactas de GBA (`r[12]` / `r[13]`):** decodificación de máscara de bits (`bit 6 = 0x40` para oclusión Layer 2 en vallas/arbustos, códigos `12..19` como semiplanos diagonales 2:1 exactos), deslizamiento tangencial suave sin atascos, ciclo de caminata de 12 frames sincronizado a distancia real, velocidad de escaleras, sprint (`Shift` / `□`), sombras elípticas en el suelo y puertas automáticas.
+  - **Intro oficial + Crear-un-Urb completo en 4 fases (fiel a GBA):**
+    1. *Splash legal* (`EA GAMES / Maxis / Amaze-Griptonite` desde `strings_es.ustr`) y menú principal oficial (`Crear un Urb / Cargar un Urb / Modo Libre`).
+    2. *Crea un cuerpo* (Género, Piel, Peinado, Color) → *Elige la ropa* (6 estilos + paleta libre).
+    3. *Preguntas de Grupo Rep* (test real de la ROM para asignar *Macarras, Empollones, Bohemios o Ricachones*).
+    4. *Ponle nombre al Urb* (teclado virtual GBA + confirmación `Sí / No`).
+  - **Cinemática de entrada y Escena Inicial del Capítulo 1:** paneo por Miniópolis con los textos reales `15..21` (*"¡Mira! La legendaria Miniópolis..."*) y comienzo en la **Azotea de la Torre del Rey** con **Cris Cardo** (`portrait_14`), árbol de diálogo interactivo ramificado de la ROM (`5782..5827`), turno de limpiacristales, despido del tío Millonetis y desbloqueo del Ático incompleto.
+  - **Menú de Pausa `START` fiel al original:** 4 pestañas interactivas (*Objetivos, Rep, Bolsillos, Ciudad & Guardar*) + guardado binario `urbz_save.dat` v2.
 
 ---
 
@@ -58,12 +70,13 @@ Reimplementación portable en **C++17** del motor de ***The Urbz: Sims in the Ci
 | Acción | PSP Real | PC (Windows Preview) |
 | :--- | :--- | :--- |
 | Mover al Urb / Navegar menús | Stick analógico / Cruceta | `WASD` o Flechas |
+| Correr (Sprint estilo botón B) | Mantener `□` (Cuadrado) | Mantener `Shift` |
 | Interactuar / Aceptar / Hablar | `×` (Cruz) | `Espacio` o `Z` |
 | Cancelar / Cerrar menú | `○` (Círculo) | `Esc` o `X` |
-| Viajar entre las 10 zonas | `L` / `R` (o usar puertas) | `Q` / `E` (o usar puertas) |
+| Viajar entre las 10 zonas / Pestañas | `L` / `R` (o caminar a puertas) | `Q` / `E` (o caminar a puertas) |
 | Alternar Widescreen 1× / Zoom GBA 2× | `SELECT` | `TAB` |
-| Modo Compra (en Apartamento / Dúplex) | `△` (Triángulo) | `B` |
-| Guardar partida / Empezar | `START` | `Enter` |
+| Modo Compra (en Ático / Dúplex) | `△` (Triángulo) | `B` |
+| Menú Pausa (Objetivos / Rep / Bolsillos / Guardar) | `START` | `Enter` |
 
 ---
 

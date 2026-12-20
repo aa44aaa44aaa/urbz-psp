@@ -88,6 +88,7 @@ int main() {
     std::vector<uint32_t> fb(SCREEN_W * SCREEN_H, 0xFF000000u);
 
     uint32_t prev_buttons = 0;
+    bool prev_a_up = false, prev_a_dn = false, prev_a_lt = false, prev_a_rt = false;
     u64 prev_tick = 0;
     sceRtcGetCurrentTick(&prev_tick);
     const double tick_res = static_cast<double>(sceRtcGetTickResolution());
@@ -112,14 +113,20 @@ int main() {
         if (pad.Buttons & PSP_CTRL_RIGHT) in.move_x =  1.0f;
         if (pad.Buttons & PSP_CTRL_UP)    in.move_y = -1.0f;
         if (pad.Buttons & PSP_CTRL_DOWN)  in.move_y =  1.0f;
+        in.run_held = ((pad.Buttons & (PSP_CTRL_SQUARE | PSP_CTRL_CIRCLE)) != 0);
+
+        bool a_up = ay < -0.58f;
+        bool a_dn = ay >  0.58f;
+        bool a_lt = ax < -0.58f;
+        bool a_rt = ax >  0.58f;
 
         uint32_t pressed = pad.Buttons & ~prev_buttons;
         prev_buttons = pad.Buttons;
 
-        in.up_pressed     = (pressed & PSP_CTRL_UP) != 0;
-        in.down_pressed   = (pressed & PSP_CTRL_DOWN) != 0;
-        in.left_pressed   = (pressed & PSP_CTRL_LEFT) != 0;
-        in.right_pressed  = (pressed & PSP_CTRL_RIGHT) != 0;
+        in.up_pressed     = ((pressed & PSP_CTRL_UP) != 0)    || (a_up && !prev_a_up);
+        in.down_pressed   = ((pressed & PSP_CTRL_DOWN) != 0)  || (a_dn && !prev_a_dn);
+        in.left_pressed   = ((pressed & PSP_CTRL_LEFT) != 0)  || (a_lt && !prev_a_lt);
+        in.right_pressed  = ((pressed & PSP_CTRL_RIGHT) != 0) || (a_rt && !prev_a_rt);
         in.action_pressed = (pressed & PSP_CTRL_CROSS) != 0;
         in.cancel_pressed = (pressed & PSP_CTRL_CIRCLE) != 0;
         in.buy_toggle     = (pressed & PSP_CTRL_TRIANGLE) != 0;
@@ -127,6 +134,8 @@ int main() {
         in.prev_item      = (pressed & PSP_CTRL_LTRIGGER) != 0;
         in.next_item      = (pressed & PSP_CTRL_RTRIGGER) != 0;
         in.select_pressed = (pressed & PSP_CTRL_SELECT) != 0;
+
+        prev_a_up = a_up; prev_a_dn = a_dn; prev_a_lt = a_lt; prev_a_rt = a_rt;
 
         game.update(dt, in);
         game.render(fb.data());

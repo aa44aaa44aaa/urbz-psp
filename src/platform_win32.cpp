@@ -93,9 +93,11 @@ static void win_audio_thread(UrbzGame* game) {
 int main(int argc, char** argv) {
     std::string asset_dir = "assets/psp_pack";
     std::string screenshot_path;
-    std::string start_screen = "title";
-    int start_room = 0;
+    std::string start_screen = "intro";
+    int start_room = -1;
     bool preview_dialog = false;
+    bool preview_start_menu = false;
+    bool preview_opening = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
@@ -108,6 +110,10 @@ int main(int argc, char** argv) {
             start_room = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--dialog") == 0) {
             preview_dialog = true;
+        } else if (std::strcmp(argv[i], "--start-menu") == 0) {
+            preview_start_menu = true;
+        } else if (std::strcmp(argv[i], "--opening") == 0) {
+            preview_opening = true;
         }
     }
 
@@ -116,16 +122,24 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Error: no se pudieron cargar los assets desde '%s'\n", asset_dir.c_str());
         return 1;
     }
-    if (start_room > 0) game.set_room(start_room, false);
-    if (start_screen == "create") game.set_screen(GameScreen::CREATE_A_BOD);
+    if (start_room >= 0) game.set_room(start_room, false);
+    if (start_screen == "intro") game.set_screen(GameScreen::INTRO_SPLASH);
+    else if (start_screen == "title") game.set_screen(GameScreen::TITLE);
+    else if (start_screen == "create") { game.set_screen(GameScreen::CREATE_A_BOD); game.set_cab_phase(0); }
+    else if (start_screen == "clothes") { game.set_screen(GameScreen::CREATE_A_BOD); game.set_cab_phase(1); }
+    else if (start_screen == "quiz") { game.set_screen(GameScreen::CREATE_A_BOD); game.set_cab_phase(2); }
+    else if (start_screen == "name") { game.set_screen(GameScreen::CREATE_A_BOD); game.set_cab_phase(3); }
+    else if (start_screen == "cinematic") game.set_screen(GameScreen::INTRO_CINEMATIC);
     else if (start_screen == "play") game.set_screen(GameScreen::PLAYING);
+    if (preview_opening) game.force_opening_scene_preview();
     if (preview_dialog) game.force_dialog_preview();
+    if (preview_start_menu) game.force_start_menu_preview();
 
     std::vector<uint32_t> fb(SCREEN_W * SCREEN_H, 0xFF000000u);
 
     if (!screenshot_path.empty()) {
         InputState dummy{};
-        game.update(0.05f, dummy);
+        for (int f = 0; f < 10; ++f) game.update(0.05f, dummy);
         game.render(fb.data());
         save_ppm(screenshot_path, fb.data());
         std::printf("Screenshot saved to %s\n", screenshot_path.c_str());
@@ -181,13 +195,14 @@ int main(int argc, char** argv) {
         float dt = std::chrono::duration<float>(now - last_t).count();
         last_t = now;
 
-        bool k_lt = key_down('A') || key_down(VK_LEFT);
-        bool k_rt = key_down('D') || key_down(VK_RIGHT);
-        bool k_up = key_down('W') || key_down(VK_UP);
-        bool k_dn = key_down('S') || key_down(VK_DOWN);
+        bool k_lt  = key_down('A') || key_down(VK_LEFT);
+        bool k_rt  = key_down('D') || key_down(VK_RIGHT);
+        bool k_up  = key_down('W') || key_down(VK_UP);
+        bool k_dn  = key_down('S') || key_down(VK_DOWN);
         bool k_act = key_down(VK_SPACE) || key_down('Z');
         bool k_st  = key_down(VK_RETURN);
         bool k_can = key_down(VK_ESCAPE) || key_down(VK_BACK) || key_down('X');
+        bool k_run = key_down(VK_SHIFT) || key_down('X');
         bool k_buy = key_down('B');
         bool k_q   = key_down('Q');
         bool k_e   = key_down('E');
@@ -198,12 +213,13 @@ int main(int argc, char** argv) {
         if (k_rt) in.move_x += 1.0f;
         if (k_up) in.move_y -= 1.0f;
         if (k_dn) in.move_y += 1.0f;
+        in.run_held = k_run;
 
         in.up_pressed     = k_up  && !p_up;
         in.down_pressed   = k_dn  && !p_dn;
         in.left_pressed   = k_lt  && !p_lt;
         in.right_pressed  = k_rt  && !p_rt;
-        in.action_pressed = (k_act && !p_act) || (k_st && !p_st);
+        in.action_pressed = k_act && !p_act;
         in.start_pressed  = k_st  && !p_st;
         in.cancel_pressed = k_can && !p_can;
         in.buy_toggle     = k_buy && !p_buy;

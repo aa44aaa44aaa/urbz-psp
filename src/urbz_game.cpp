@@ -7,15 +7,15 @@
 
 static constexpr int GBA_W = 240;
 static constexpr int GBA_H = 160;
-static constexpr int HUD_H = 64;          // Real 240x32 ROM HUD at exact 2x integer scale = 480x64
-static constexpr int VIEW_H = SCREEN_H - HUD_H; // 208px tall gameplay viewport
+static constexpr int HUD_H = 64;                // Real 240x32 ROM HUD at 2x integer scale = 480x64
+static constexpr int VIEW_H = SCREEN_H - HUD_H; // 208px gameplay viewport
 
 static inline uint32_t abgr(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
     return (uint32_t(a) << 24) | (uint32_t(b) << 16) | (uint32_t(g) << 8) | uint32_t(r);
 }
 
 static inline uint32_t expand_abgr1555(uint16_t c) {
-    uint32_t r = (c & 0x1Fu);       r = (r << 3) | (r >> 2);
+    uint32_t r = (c & 0x1Fu);        r = (r << 3) | (r >> 2);
     uint32_t g = ((c >> 5) & 0x1Fu); g = (g << 3) | (g >> 2);
     uint32_t b = ((c >> 10) & 0x1Fu); b = (b << 3) | (b >> 2);
     return 0xFF000000u | (b << 16) | (g << 8) | r;
@@ -23,17 +23,36 @@ static inline uint32_t expand_abgr1555(uint16_t c) {
 
 // 10 iconic real GBA rooms extracted from master room table 0x073568
 const UrbzGame::RoomMeta UrbzGame::ROOMS_META[NUM_ROOMS] = {
-    { "room_19_apt",     "Apartamento de Urbania",   2, 285.0f, 270.0f,  0.0f,  0.0f },
-    { "room_45_lobby",   "Torre King - Vestíbulo",   0, 195.0f, 355.0f,  0.0f,  0.0f },
-    { "room_00_rooftop", "Torre King - Azotea",      0, 324.0f, 324.0f,  0.0f,  0.0f },
-    { "room_16_urbania", "Plaza de Urbania",         1, 620.0f, 680.0f, 96.0f, 96.0f },
-    { "room_18_office",  "Oficina de Papá Ricachón", 0, 324.0f, 244.0f,  0.0f,  0.0f },
+    { "room_19_apt",     "Ático Incompleto",         2, 285.0f, 270.0f,  0.0f,  0.0f },
+    { "room_45_lobby",   "Torre del Rey - Vestíbulo",0, 195.0f, 355.0f,  0.0f,  0.0f },
+    { "room_00_rooftop", "Torre del Rey - Azotea",   0, 232.0f, 318.0f,  0.0f,  0.0f },
+    { "room_16_urbania", "Plaza de Miniópolis",      1, 620.0f, 680.0f, 96.0f, 96.0f },
+    { "room_18_office",  "Despacho de Millonetis",   0, 324.0f, 244.0f,  0.0f,  0.0f },
     { "room_38_jail",    "Comisaría y Cárcel",       2, 468.0f, 228.0f,  0.0f,  0.0f },
-    { "room_24_club",    "Club de Urbania",          1, 356.0f, 244.0f,  0.0f,  0.0f },
+    { "room_24_club",    "Club Xizzle / Urbania",    1, 356.0f, 244.0f,  0.0f,  0.0f },
     { "room_20_duplex",  "Piso Dúplex",              2, 476.0f, 372.0f,  0.0f,  0.0f },
-    { "room_13_simq",    "SimQuarter - Glasstown",   1, 748.0f, 548.0f, 64.0f, 64.0f },
+    { "room_13_simq",    "Barriada Sim - Glasstown", 1, 748.0f, 548.0f, 64.0f, 64.0f },
     { "room_01_bayou",   "Pantano del Bayou",        2, 604.0f, 236.0f,  0.0f,  0.0f },
 };
+
+const char* UrbzGame::rep_group_name(int g) {
+    static const char* NAMES[4] = { "Macarras", "Empollones", "Bohemios", "Ricachones" };
+    return NAMES[std::clamp<int>(g, 0, 3)];
+}
+
+std::string UrbzGame::format_rom_str(size_t idx) const {
+    std::string s = texts_.get(idx);
+    auto replace_all = [](std::string& str, const std::string& from, const std::string& to) {
+        size_t pos = 0;
+        while ((pos = str.find(from, pos)) != std::string::npos) {
+            str.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    };
+    replace_all(s, "@1", player_app_.name);
+    replace_all(s, "@3", rep_group_name(player_app_.rep_group));
+    return s;
+}
 
 // ============================================================================
 // Binary asset loaders (.utex, .u8tx, .ufnt, .urmap, .upcm, .ustr)
@@ -149,21 +168,21 @@ static std::vector<uint8_t> utf8_to_gba_codes(const std::string& s) {
         } else if (c == 0xC3 && i + 1 < s.size()) {
             uint8_t n = static_cast<uint8_t>(s[i + 1]);
             switch (n) {
-                case 0x81: out.push_back(0x80); break;
-                case 0x89: out.push_back(0x88); break;
-                case 0x8D: out.push_back(0x8C); break;
-                case 0x91: out.push_back(0x8F); break;
-                case 0x93: out.push_back(0x91); break;
-                case 0x9A: out.push_back(0x97); break;
-                case 0xA0: out.push_back(0x9A); break;
-                case 0xA1: out.push_back(0x9B); break;
-                case 0xA7: out.push_back(0xA1); break;
-                case 0xA9: out.push_back(0xA3); break;
-                case 0xAD: out.push_back(0xA7); break;
-                case 0xB1: out.push_back(0xAA); break;
-                case 0xB3: out.push_back(0xAC); break;
-                case 0xBA: out.push_back(0xB2); break;
-                case 0xBC: out.push_back(0xB4); break;
+                case 0x81: out.push_back(0x80); break; // Á
+                case 0x89: out.push_back(0x88); break; // É
+                case 0x8D: out.push_back(0x8C); break; // Í
+                case 0x91: out.push_back(0x8F); break; // Ñ
+                case 0x93: out.push_back(0x91); break; // Ó
+                case 0x9A: out.push_back(0x97); break; // Ú
+                case 0xA0: out.push_back(0x9A); break; // à
+                case 0xA1: out.push_back(0x9B); break; // á
+                case 0xA7: out.push_back(0xA1); break; // ç
+                case 0xA9: out.push_back(0xA3); break; // é
+                case 0xAD: out.push_back(0xA7); break; // í
+                case 0xB1: out.push_back(0xAA); break; // ñ
+                case 0xB3: out.push_back(0xAC); break; // ó
+                case 0xBA: out.push_back(0xB2); break; // ú
+                case 0xBC: out.push_back(0xB4); break; // ü
                 default:   out.push_back('?');  break;
             }
             i += 2;
@@ -212,15 +231,51 @@ bool RealRoom::load(const std::string& path) {
 }
 
 uint8_t RealRoom::collision_at(int px, int py) const {
-    int gx = px / 8;
-    int gy = py / 8;
-    if (gx < 0 || gy < 0 || gx >= col_w || gy >= col_h) return 3;
+    int gx = px >> 3;
+    int gy = py >> 3;
+    if (px < 0 || py < 0 || gx >= col_w || gy >= col_h) return 3;
     return col_grid[size_t(gy) * size_t(col_w) + size_t(gx)];
 }
 
+// EXACT GBA 8x8 + 2:1 sub-pixel isometric diagonal collision decoder!
+// Bit 6 (0x40) is the Layer-2 occlusion flag (64=floor behind fence, 65=stairs, 67=solid fence, 101=road behind wall).
+// Codes 12..19 are exact 2:1 isometric half-planes across 16x8 pairs:
+//   12,13: bottom-right '/' wall   14,15: bottom-left '\' wall
+//   16,17: top-right '\' wall      18,19: top-left '/' wall
+bool RealRoom::is_walkable_point(float fx, float fy) const {
+    if (fx < 0.0f || fy < 0.0f) return false;
+    int ix = static_cast<int>(fx);
+    int iy = static_cast<int>(fy);
+    int gx = ix >> 3;
+    int gy = iy >> 3;
+    if (gx < 0 || gy < 0 || gx >= col_w || gy >= col_h) return false;
+
+    uint8_t raw = col_grid[size_t(gy) * size_t(col_w) + size_t(gx)];
+    uint8_t base = raw & 0x3Fu;
+    if (base == 0 || base == 1 || base == 37) return true;
+    if (base < 12 || base > 19) return false;
+
+    float lx = fx - static_cast<float>(gx * 8);
+    float ly = fy - static_cast<float>(gy * 8);
+    switch (base) {
+        case 12: return (2.0f * ly + lx) <= 16.0f;
+        case 13: return (2.0f * ly + lx) <= 8.0f;
+        case 14: return (2.0f * ly) <= lx;
+        case 15: return (2.0f * ly) <= (8.0f + lx);
+        case 16: return (2.0f * ly) >= lx;
+        case 17: return (2.0f * ly) >= (8.0f + lx);
+        case 18: return (2.0f * ly + lx) >= 16.0f;
+        case 19: return (2.0f * ly + lx) >= 8.0f;
+        default: return false;
+    }
+}
+
 bool RealRoom::is_walkable(int px, int py) const {
-    uint8_t v = collision_at(px, py);
-    return (v == 0 || v == 1 || v == 37 || v == 65 || v == 67);
+    return is_walkable_point(static_cast<float>(px) + 0.5f, static_cast<float>(py) + 0.5f);
+}
+
+bool RealRoom::is_stairs_at(float fx, float fy) const {
+    return (collision_at(static_cast<int>(fx), static_cast<int>(fy)) & 0x3Fu) == 1;
 }
 
 bool StringBank::load(const std::string& path) {
@@ -254,14 +309,14 @@ const std::string& StringBank::get(size_t idx) const {
 }
 
 // ============================================================================
-// Save / Load System (PC & PSP Memory Stick compatible)
+// Save / Load System v2 (PC & PSP Memory Stick compatible)
 // ============================================================================
 
 struct SaveHeader {
     char magic[4]; // "USAV"
     uint32_t version;
-    int32_t gender, skin_tone, hair_style, hair_color, shirt_color, pants_color;
-    int32_t cur_room, simoleons;
+    int32_t gender, skin_tone, hair_style, hair_color, shirt_color, pants_color, rep_group;
+    int32_t cur_room, simoleons, story_stage, goal_bits;
     float px, py, game_minutes;
     float motives[8];
     uint32_t num_npcs;
@@ -287,15 +342,19 @@ bool UrbzGame::save_game() const {
 
     SaveHeader hdr{};
     std::memcpy(hdr.magic, "USAV", 4);
-    hdr.version = 1;
+    hdr.version = 2;
     hdr.gender = player_app_.gender;
     hdr.skin_tone = player_app_.skin_tone;
     hdr.hair_style = player_app_.hair_style;
     hdr.hair_color = player_app_.hair_color;
     hdr.shirt_color = player_app_.shirt_color;
     hdr.pants_color = player_app_.pants_color;
+    hdr.rep_group = player_app_.rep_group;
     hdr.cur_room = cur_room_;
     hdr.simoleons = simoleons_;
+    hdr.story_stage = story_stage_;
+    hdr.goal_bits = (goal_washed_ ? 1 : 0) | (goal_ate_ ? 2 : 0) |
+                    (goal_showered_ ? 4 : 0) | (goal_met_darius_ ? 8 : 0);
     hdr.px = px_;
     hdr.py = py_;
     hdr.game_minutes = game_minutes_;
@@ -322,7 +381,7 @@ bool UrbzGame::load_game() {
     if (!f) return false;
 
     SaveHeader hdr{};
-    if (std::fread(&hdr, sizeof(hdr), 1, f) != 1 || std::memcmp(hdr.magic, "USAV", 4) != 0 || hdr.version != 1) {
+    if (std::fread(&hdr, sizeof(hdr), 1, f) != 1 || std::memcmp(hdr.magic, "USAV", 4) != 0 || hdr.version != 2) {
         std::fclose(f);
         return false;
     }
@@ -333,10 +392,16 @@ bool UrbzGame::load_game() {
     player_app_.hair_color = std::clamp<int>(hdr.hair_color, 0, 5);
     player_app_.shirt_color = std::clamp<int>(hdr.shirt_color, 0, 5);
     player_app_.pants_color = std::clamp<int>(hdr.pants_color, 0, 4);
+    player_app_.rep_group = std::clamp<int>(hdr.rep_group, 0, 3);
     hdr.player_name[23] = '\0';
     player_app_.name = hdr.player_name[0] ? hdr.player_name : "Urb";
 
     simoleons_ = hdr.simoleons;
+    story_stage_ = std::clamp<int>(hdr.story_stage, 0, 2);
+    goal_washed_ = (hdr.goal_bits & 1) != 0;
+    goal_ate_ = (hdr.goal_bits & 2) != 0;
+    goal_showered_ = (hdr.goal_bits & 4) != 0;
+    goal_met_darius_ = (hdr.goal_bits & 8) != 0;
     game_minutes_ = hdr.game_minutes;
     for (int i = 0; i < 8; ++i) motives_[i] = std::clamp(hdr.motives[i], 0.05f, 1.0f);
 
@@ -357,10 +422,11 @@ bool UrbzGame::load_game() {
     std::fclose(f);
 
     set_room(hdr.cur_room, false);
-    if (cur_room_data_.is_walkable(static_cast<int>(hdr.px), static_cast<int>(hdr.py))) {
+    if (cur_room_data_.is_walkable_point(hdr.px, hdr.py)) {
         px_ = hdr.px;
         py_ = hdr.py;
     }
+    opening_cutscene_pending_ = false;
     return true;
 }
 
@@ -390,25 +456,22 @@ void UrbzGame::mix_audio(int16_t* stereo_out, int frames, int output_rate) {
         std::memset(stereo_out, 0, size_t(frames) * 4);
         return;
     }
-    // Ratio = 1 on PC (22050 Hz) or 2 on PSP (44100 Hz native sceAudio)
     const int repeat = (output_rate >= 40000) ? 2 : 1;
     int out_i = 0;
     while (out_i < frames) {
         int32_t acc = 0;
 
-        // Mix active looping Krawall BGM
         int bi = cur_bgm_.load(std::memory_order_relaxed);
         if (bi >= 0 && bi < 3 && !bgm_clips_[bi].samples.empty()) {
             const auto& s = bgm_clips_[bi].samples;
             int p = bgm_pos_.load(std::memory_order_relaxed);
             if (p < 0 || p >= static_cast<int>(s.size())) p = 0;
-            acc += (static_cast<int32_t>(s[p]) * 180) >> 8; // Pleasant music volume
+            acc += (static_cast<int32_t>(s[p]) * 180) >> 8;
             ++p;
             if (p >= static_cast<int>(s.size())) p = 0;
             bgm_pos_.store(p, std::memory_order_relaxed);
         }
 
-        // Mix up to 4 concurrent ROM SFX
         for (int v = 0; v < 4; ++v) {
             int ci = sfx_voices_[v].clip_idx.load(std::memory_order_acquire);
             if (ci < 0 || ci >= 4) continue;
@@ -490,10 +553,10 @@ void UrbzGame::build_character_palettes(const UrbAppearance& app,
         { abgr(162, 54, 82),   abgr(122, 34, 58),   abgr(84, 22, 38),   abgr(52, 12, 24)   },
     };
 
-    const auto& sk = SKINS[std::clamp(app.skin_tone, 0, 3)];
-    const auto& hr = HAIRS[std::clamp(app.hair_color, 0, 5)];
-    const auto& sh = SHIRTS[std::clamp(app.shirt_color, 0, 5)];
-    const auto& pn = PANTS[std::clamp(app.pants_color, 0, 4)];
+    const auto& sk = SKINS[std::clamp<int>(app.skin_tone, 0, 3)];
+    const auto& hr = HAIRS[std::clamp<int>(app.hair_color, 0, 5)];
+    const auto& sh = SHIRTS[std::clamp<int>(app.shirt_color, 0, 5)];
+    const auto& pn = PANTS[std::clamp<int>(app.pants_color, 0, 4)];
     const uint32_t outline = abgr(26, 18, 24);
 
     out_head.fill(0);
@@ -521,7 +584,7 @@ void UrbzGame::build_character_palettes(const UrbAppearance& app,
 }
 
 // ============================================================================
-// Init, Screen Switch & Dynamic Room Population
+// Init, Screen Switching & Dynamic Room Population
 // ============================================================================
 
 bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) {
@@ -529,19 +592,19 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
     save_path_ = save_path;
     gba_fb_.assign(GBA_W * GBA_H, 0xFF000000u);
 
-    // Check if save file already exists
+    // Check if save v2 already exists
     if (FILE* sf = std::fopen(save_path_.c_str(), "rb")) {
-        char m[4]{};
-        if (std::fread(m, 1, 4, sf) == 4 && std::memcmp(m, "USAV", 4) == 0) {
+        SaveHeader tmp{};
+        if (std::fread(&tmp, sizeof(tmp), 1, sf) == 1 &&
+            std::memcmp(tmp.magic, "USAV", 4) == 0 && tmp.version == 2) {
             has_save_ = true;
-            title_cursor_ = 0; // Default to "Continuar"
+            title_cursor_ = 1; // Highlight "Cargar un Urb" if save exists
         }
         std::fclose(sf);
     }
 
     texts_.load(asset_dir + "/strings_es.ustr");
 
-    // 1. Real GBA proportional bitmap fonts (.ufnt)
     if (!font_hud_.load(asset_dir + "/fonts/font_hud_9.ufnt") ||
         !font_ui_.load(asset_dir + "/fonts/font_ui_10.ufnt") ||
         !font_big_.load(asset_dir + "/fonts/font_big_16.ufnt")) {
@@ -549,7 +612,6 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
         return false;
     }
 
-    // 2. Real ROM UI screens & sprites
     char path_buf[256];
     load_utex(asset_dir + "/ui/title_bg.utex", ui_title_bg_);
     for (int i = 0; i < 5; ++i) {
@@ -571,13 +633,11 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
         load_utex(path_buf, ui_plumbob_[i]);
     }
 
-    // 3. Real 3D-rendered NPC portraits (0x00F9)
     for (int i = 0; i < 20; ++i) {
         std::snprintf(path_buf, sizeof(path_buf), "%s/portraits/portrait_%02d.utex", asset_dir.c_str(), i);
         load_utex(path_buf, portraits_[i]);
     }
 
-    // 4. Real Krawall GBA Soundtrack & SFX (.upcm)
     bgm_clips_[0].load(asset_dir + "/audio/bgm_title.upcm");
     bgm_clips_[1].load(asset_dir + "/audio/bgm_urbania.upcm");
     bgm_clips_[2].load(asset_dir + "/audio/bgm_chill.upcm");
@@ -587,7 +647,6 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
     sfx_clips_[3].load(asset_dir + "/audio/sfx_talk.upcm");
     audio_ready_ = true;
 
-    // 5. Indexed Male & Female character sprites (.u8tx)
     const char* g_names[2] = { "male", "female" };
     for (int g = 0; g < 2; ++g) {
         for (int d = 0; d < 5; ++d) {
@@ -624,31 +683,65 @@ bool UrbzGame::init(const std::string& asset_dir, const std::string& save_path) 
         }
     }
 
-    // 6. All 86 natural-palette ROM furniture sprites (.utex)
     furn_sprites_.resize(86);
     for (int i = 0; i < 86; ++i) {
         std::snprintf(path_buf, sizeof(path_buf), "%s/sprites/furniture/furn_%02d.utex", asset_dir.c_str(), i);
         load_utex(path_buf, furn_sprites_[i]);
     }
 
-    player_app_ = { 0, 0, 2, 0, 0, 0, "Urb" };
+    player_app_ = { 0, 0, 2, 0, 0, 0, 0, "Urb" };
     populate_rooms();
-    set_room(0, false);
-    play_bgm(0); // Title theme!
+    set_room(2, false);
+    screen_ = GameScreen::INTRO_SPLASH;
+    splash_timer_ = 0.0f;
+    play_bgm(0);
     return true;
 }
 
 void UrbzGame::set_screen(GameScreen s) {
     screen_ = s;
-    if (s == GameScreen::TITLE) play_bgm(0);
-    else if (s == GameScreen::CREATE_A_BOD) play_bgm(1);
-    else play_bgm(ROOMS_META[cur_room_].bgm_idx);
+    if (s == GameScreen::INTRO_SPLASH) {
+        splash_timer_ = 0.0f;
+        play_bgm(0);
+    } else if (s == GameScreen::TITLE) {
+        title_menu_open_ = false;
+        play_bgm(0);
+    } else if (s == GameScreen::CREATE_A_BOD) {
+        cab_phase_ = 0;
+        cab_cursor_ = 0;
+        cab_scroll_ = 0;
+        quiz_q_ = 0;
+        quiz_cursor_ = 0;
+        quiz_done_ = false;
+        for (int i = 0; i < 4; ++i) quiz_scores_[i] = 0;
+        cab_confirm_open_ = false;
+        play_bgm(1);
+    } else if (s == GameScreen::INTRO_CINEMATIC) {
+        cine_timer_ = 0.0f;
+        cine_slide_ = 0;
+        set_room(3, false); // Pan over Miniópolis plaza first!
+        play_bgm(1);
+    } else {
+        play_bgm(ROOMS_META[cur_room_].bgm_idx);
+    }
+}
+
+void UrbzGame::set_cab_phase(int phase) {
+    cab_phase_ = std::clamp<int>(phase, 0, 3);
+    cab_cursor_ = 0;
+    cab_scroll_ = 0;
+    quiz_q_ = 0;
+    quiz_cursor_ = 0;
+    quiz_done_ = false;
+    cab_confirm_open_ = false;
 }
 
 void UrbzGame::force_dialog_preview() {
     for (size_t i = 0; i < npcs_.size(); ++i) {
         if (npcs_[i].room_idx == cur_room_) {
             dialog_open_ = true;
+            dialog_seq_.clear();
+            dialog_seq_idx_ = -1;
             dialog_title_ = npcs_[i].name;
             dialog_text_ = npcs_[i].line_chat;
             dialog_portrait_ = npcs_[i].portrait_idx;
@@ -657,127 +750,223 @@ void UrbzGame::force_dialog_preview() {
     }
 }
 
+void UrbzGame::force_start_menu_preview() {
+    screen_ = GameScreen::PLAYING;
+    start_menu_open_ = true;
+    start_menu_tab_ = 0;
+    start_menu_cursor_ = 0;
+}
+
+void UrbzGame::force_opening_scene_preview() {
+    screen_ = GameScreen::PLAYING;
+    story_stage_ = 0;
+    set_room(2, false);
+    start_cris_intro_dialog();
+}
+
 void UrbzGame::populate_rooms() {
     objects_.clear();
     npcs_.clear();
 
-    // --- ROOM 0: Apartamento de Urbania (Room 19) ---
-    objects_.push_back({ 0, 415.0f, 160.0f, 15.0f, 79, "Ordenador",       "Usar ordenador",  45, 6, 0.40f, 1.8f, -1, false });
-    objects_.push_back({ 0, 355.0f, 195.0f, 14.0f, 57, "Sillón urbano",   "Descansar",       42, 4, 0.38f, 1.5f, -1, false });
-    objects_.push_back({ 0, 152.0f, 268.0f, 14.0f, 3,  "Mesa de cocina",  "Comer algo",      44, 0, 0.44f, 1.6f, -1, false });
-    objects_.push_back({ 0, 262.0f, 196.0f, 12.0f, 14, "Espejo de baño",  "Arreglarse",      43, 1, 0.46f, 1.6f, -1, false });
-    objects_.push_back({ 0, 306.0f, 288.0f, 14.0f, 81, "Máquina Arcade",  "Jugar arcade",    46, 6, 0.42f, 1.7f, -1, false });
-    objects_.push_back({ 0, 445.0f, 190.0f, 12.0f, 9,  "Planta tropical", "Regar planta",    42, 7, 0.28f, 1.2f, -1, false });
-    objects_.push_back({ 0, 210.0f, 358.0f, 0.0f,  -1, "Puerta salida",   "Ir a Torre King", -1, -2, 0.0f, 0.0f, 1, false });
+    // --- ROOM 0: Ático Incompleto / Apartamento (Room 19) ---
+    objects_.push_back({ 0, 415.0f, 160.0f, 14.0f, 79, "Ordenador",       "Usar ordenador",  45, 6, 0.40f, 1.8f, -1, false });
+    objects_.push_back({ 0, 355.0f, 195.0f, 13.0f, 57, "Sillón urbano",   "Descansar",       42, 4, 0.38f, 1.5f, -1, false });
+    objects_.push_back({ 0, 152.0f, 268.0f, 13.0f, 3,  "Mesa de cocina",  "Comer algo",      44, 0, 0.44f, 1.6f, -1, false });
+    objects_.push_back({ 0, 262.0f, 196.0f, 11.0f, 14, "Ducha / Espejo",  "Ducharse",        43, 1, 0.50f, 1.6f, -1, false });
+    objects_.push_back({ 0, 306.0f, 288.0f, 13.0f, 81, "Máquina Arcade",  "Jugar arcade",    46, 6, 0.42f, 1.7f, -1, false });
+    objects_.push_back({ 0, 445.0f, 190.0f, 11.0f, 9,  "Planta tropical", "Regar planta",    42, 7, 0.28f, 1.2f, -1, false });
+    objects_.push_back({ 0, 210.0f, 358.0f, 0.0f,  -1, "Puerta salida",   "Bajar a Torre del Rey", -1, -2, 0.0f, 0.0f, 1, false });
 
     npcs_.push_back({ 0, 345.0f, 245.0f, 3, true, "Giusseppe Mezzoalto", 10,
-        { 0, 1, 3, 3, 5, 2, "Giusseppe" }, 28, 0.0f,
-        "¡Eh, colega! Este piso tiene potencial, pero primero pásate por Torre King a ganarte unos Simoleons.",
-        "¡Jaja! Con ese humor podrías venderle aire a Papá Ricachón.",
-        "¡Gracias! Ese estilo tuyo va a romper las calles de Urbania." });
+        { 0, 1, 3, 3, 5, 2, 0, "Giusseppe" }, 28, 0.0f,
+        "¡Eh, colega! Este ático tiene potencial, pero primero date una ducha y pásate por el vestíbulo.",
+        "¡Jaja! Con ese humor podrías venderle aire al tío Millonetis.",
+        "¡Gracias! Ese estilo tuyo va a romper las calles de Miniópolis." });
 
-    // --- ROOM 1: Torre King - Vestíbulo (Room 45) ---
-    objects_.push_back({ 1, 245.0f, 295.0f, 0.0f, -1, "Tablón de trabajos",  "Consultar trabajos", 46, 6, 0.25f, 1.4f, -1, false });
-    objects_.push_back({ 1, 295.0f, 330.0f, 0.0f, -1, "Ordenador recepción", "Trabajar (+$45)",    45, 6, 0.35f, 1.6f, -1, false });
-    objects_.push_back({ 1, 118.0f, 368.0f, 0.0f, -1, "Sofá del vestíbulo",  "Descansar",          42, 4, 0.35f, 1.4f, -1, false });
-    objects_.push_back({ 1, 355.0f, 200.0f, 0.0f, -1, "Ascensor Azotea",     "Subir a la Azotea",  -1, -2, 0.0f, 0.0f, 2, false });
-    objects_.push_back({ 1, 140.0f, 395.0f, 0.0f, -1, "Salida a la calle",   "Salir a Urbania",    -1, -2, 0.0f, 0.0f, 3, false });
+    // --- ROOM 1: Torre del Rey - Vestíbulo (Room 45) ---
+    objects_.push_back({ 1, 244.0f, 296.0f, 0.0f, -1, "Máquina expendedora", "Comer gratis",     44, 0, 0.50f, 1.4f, -1, false });
+    objects_.push_back({ 1, 295.0f, 330.0f, 0.0f, -1, "Ordenador recepción", "Trabajar (+$45)",  45, 6, 0.35f, 1.6f, -1, false });
+    objects_.push_back({ 1, 118.0f, 368.0f, 0.0f, -1, "Sofá del vestíbulo",  "Descansar",        42, 4, 0.35f, 1.4f, -1, false });
+    objects_.push_back({ 1, 345.0f, 198.0f, 0.0f, -1, "Puerta al Ático",     "Ir al Ático",      -1, -2, 0.0f, 0.0f, 0, false });
+    objects_.push_back({ 1, 174.0f, 182.0f, 0.0f, -1, "Escaleras Azotea",    "Subir a la Azotea",-1, -2, 0.0f, 0.0f, 2, false });
+    objects_.push_back({ 1, 140.0f, 395.0f, 0.0f, -1, "Salida a la calle",   "Salir a Miniópolis",-1,-2, 0.0f, 0.0f, 3, false });
 
-    npcs_.push_back({ 1, 225.0f, 325.0f, 3, false, "Lily Gates", 17,
-        { 1, 0, 3, 1, 2, 1, "Lily Gates" }, 35, 0.0f,
-        "¡Bienvenido a Torre King! Usa el ordenador para trabajar o sube las escaleras hacia la azotea.",
+    npcs_.push_back({ 1, 225.0f, 325.0f, 3, false, "Lali Tigante", 17,
+        { 1, 0, 3, 1, 2, 1, 3, "Lali Tigante" }, 35, 0.0f,
+        "¡Bienvenido a la Torre del Rey! La máquina expendedora está estropeada y suelta comida gratis.",
         "¡Jajaja! Me alegraste la guardia en recepción.",
         "¡Qué amable eres! Te irá genial aquí en Miniópolis." });
 
     npcs_.push_back({ 1, 260.0f, 195.0f, 4, false, "Lincoln Broadsheet", 16,
-        { 0, 0, 2, 0, 4, 0, "Lincoln" }, 30, 0.0f,
-        "Soy Lincoln, del periódico local. Si ves a Papá Ricachón en la azotea, ten mucho cuidado con él...",
+        { 0, 0, 2, 0, 4, 0, 1, "Lincoln" }, 30, 0.0f,
+        "Soy Lincoln, del periódico local. Si ves al tío Millonetis rondando la torre, ten mucho ojo con él...",
         "¡Buenísimo! Lo voy a publicar en la columna de humor de mañana.",
         "Gracias por el apoyo. El periodismo independiente necesita amigos como tú." });
 
-    // --- ROOM 2: Torre King - Azotea (Room 0) ---
-    objects_.push_back({ 2, 275.0f, 330.0f, 0.0f, -1, "Ascensor", "Bajar al Vestíbulo", -1, -2, 0.0f, 0.0f, 1, false });
-    npcs_.push_back({ 2, 360.0f, 300.0f, 3, true, "Papá Ricachón", 5,
-        { 0, 0, 1, 3, 5, 2, "Papá Ricachón" }, 10, 0.0f,
-        "¡Ajá! ¿Así que tú eres el nuevo limpiacristales? ¡Esta torre y toda Miniópolis pronto serán mías!",
+    // --- ROOM 2: Torre del Rey - Azotea (Room 0 — EXACT GBA OPENING SCENE!) ---
+    objects_.push_back({ 2, 114.0f, 290.0f, 0.0f, -1, "Cartel Limpiacristales", "Limpiar ventanas (+$60)", -1, -3, 0.0f, 2.2f, -1, false });
+    objects_.push_back({ 2,  92.0f, 366.0f, 0.0f, -1, "Escaleras Torre del Rey","Bajar al Vestíbulo",      -1, -2, 0.0f, 0.0f,  1, false });
+
+    npcs_.push_back({ 2, 286.0f, 298.0f, 3, true, "Cris Cardo", 14,
+        { 1, 0, 1, 0, 2, 1, 0, "Cris Cardo" }, 30, 0.0f,
+        "¿Ya terminaste de limpiar las ventanas? Dirígete al cartel azul a la izquierda de la cancha.",
+        "¡Ja! A ver si limpias tan rápido como cuentas chistes.",
+        "Vale, vale... quizá no causes tantos problemas después de todo." });
+
+    npcs_.push_back({ 2, 412.0f, 344.0f, 3, true, "Tío Millonetis", 5,
+        { 0, 0, 1, 3, 5, 2, 3, "Tío Millonetis" }, 10, 0.0f,
+        "¡Ajá! ¿Así que tú eres el limpiacristales? ¡Esta torre y toda Miniópolis pronto me pertenecerán!",
         "¿Un chiste? ¡El tiempo es oro y tú me estás haciendo perder millones!",
         "Hmph... al menos sabes reconocer el verdadero poder cuando lo ves." });
 
-    // --- ROOM 3: Plaza de Urbania (Room 16) ---
-    objects_.push_back({ 3, 575.0f, 695.0f, 0.0f, -1, "Portal Apartamento", "Entrar al piso",  -1, -2, 0.0f, 0.0f, 0, false });
-    objects_.push_back({ 3, 665.0f, 695.0f, 0.0f, -1, "Torre King",         "Ir al Vestíbulo", -1, -2, 0.0f, 0.0f, 1, false });
+    // --- ROOM 3: Plaza de Miniópolis (Room 16) ---
+    objects_.push_back({ 3, 575.0f, 695.0f, 0.0f, -1, "Portal Ático",        "Entrar al Ático",  -1, -2, 0.0f, 0.0f, 0, false });
+    objects_.push_back({ 3, 665.0f, 695.0f, 0.0f, -1, "Torre del Rey",       "Ir al Vestíbulo",  -1, -2, 0.0f, 0.0f, 1, false });
     npcs_.push_back({ 3, 650.0f, 650.0f, 4, false, "Darius", 6,
-        { 0, 3, 1, 3, 2, 2, "Darius" }, 45, 0.0f,
-        "¡Qué pasa en Urbania! Si quieres ganarte respeto en las calles, pásate por el Club y habla con todos.",
+        { 0, 3, 1, 3, 2, 2, 0, "Darius" }, 45, 0.0f,
+        "¿Qué tal? Me llamo Darius. Si quieres ganarte respeto en Miniópolis, pásate por el Club y haz contactos.",
         "¡Jaja, qué buena! Tienes el flow perfecto para esta ciudad.",
         "¡Respeto total! Con esa actitud llegarás lejos en Miniópolis." });
 
-    // --- ROOM 4: Oficina de Papá Ricachón (Room 18) ---
-    objects_.push_back({ 4, 280.0f, 255.0f, 0.0f, -1, "Salida Oficina", "Volver a Torre King", -1, -2, 0.0f, 0.0f, 1, false });
+    // --- ROOM 4: Despacho de Millonetis (Room 18) ---
+    objects_.push_back({ 4, 280.0f, 255.0f, 0.0f, -1, "Salida Despacho", "Volver a Torre del Rey", -1, -2, 0.0f, 0.0f, 1, false });
     npcs_.push_back({ 4, 355.0f, 235.0f, 3, true, "Misty Waters", 15,
-        { 1, 0, 3, 1, 3, 4, "Misty Waters" }, 32, 0.0f,
-        "Esta es la planta ejecutiva de Torre King. ¡Mantén tu reputación alta si quieres acceder al club VIP!",
+        { 1, 0, 3, 1, 3, 4, 3, "Misty Waters" }, 32, 0.0f,
+        "Esta es la planta ejecutiva de la Torre del Rey. ¡Mantén tu Rep alta si quieres entrar al club VIP!",
         "¡Jiji! Qué gracioso eres, deberías venir a mis fiestas.",
         "¡Oh, qué dulce! Tu look también es súper elegante." });
 
     // --- ROOM 5: Comisaría y Cárcel (Room 38) ---
-    objects_.push_back({ 5, 420.0f, 235.0f, 0.0f, -1, "Salida Comisaría", "Volver a Urbania", -1, -2, 0.0f, 0.0f, 3, false });
-    npcs_.push_back({ 5, 505.0f, 222.0f, 3, true, "Luthor Bigbucks", 11,
-        { 0, 1, 1, 3, 2, 2, "Luthor" }, 15, 0.0f,
-        "No te metas en líos con la policía de Urbania o acabarás pasando la noche aquí dentro.",
-        "Ja... bueno, supongo que eso tuvo algo de gracia.",
-        "Hm, no estás mal para ser un novato en la ciudad." });
+    objects_.push_back({ 5, 420.0f, 235.0f, 0.0f, -1, "Salida Comisaría", "Volver a Miniópolis", -1, -2, 0.0f, 0.0f, 3, false });
+    npcs_.push_back({ 5, 505.0f, 222.0f, 3, true, "Inspector Norio", 7,
+        { 0, 1, 1, 0, 4, 3, 1, "Inspector Norio" }, 20, 0.0f,
+        "¡Ojo con meterte en líos en Miniópolis o acabarás pasando la noche entre rejas!",
+        "Hm... no está mal el chiste, pero mantente dentro de la ley.",
+        "Se agradece la cooperación ciudadana." });
 
-    // --- ROOM 6: Club de Urbania (Room 24) ---
-    objects_.push_back({ 6, 315.0f, 255.0f, 0.0f, -1, "Salida del Club", "Volver a Urbania", -1, -2, 0.0f, 0.0f, 3, false });
+    // --- ROOM 6: Club Xizzle / Urbania (Room 24) ---
+    objects_.push_back({ 6, 315.0f, 255.0f, 0.0f, -1, "Salida del Club", "Volver a Miniópolis", -1, -2, 0.0f, 0.0f, 3, false });
     npcs_.push_back({ 6, 390.0f, 235.0f, 3, true, "Roxanna Moxie", 4,
-        { 1, 0, 2, 2, 1, 2, "Roxanna" }, 40, 0.0f,
-        "¡Bienvenidos al club! Aquí se reúne la gente con más estilo y creatividad de toda Urbania.",
+        { 1, 0, 2, 2, 1, 2, 2, "Roxanna" }, 40, 0.0f,
+        "¡Bienvenidos al club! Aquí se reúne la gente con más estilo y creatividad de toda Miniópolis.",
         "¡Jajaja! ¡Ese humor eléctrico me encanta!",
         "¡Gracias! ¡Tu look destaca muchísimo bajo estas luces!" });
 
     // --- ROOM 7: Piso Dúplex (Room 20) ---
-    objects_.push_back({ 7, 430.0f, 380.0f, 0.0f, -1, "Puerta Dúplex", "Volver a Urbania", -1, -2, 0.0f, 0.0f, 3, false });
+    objects_.push_back({ 7, 430.0f, 380.0f, 0.0f, -1, "Puerta Dúplex", "Volver a Miniópolis", -1, -2, 0.0f, 0.0f, 3, false });
     npcs_.push_back({ 7, 515.0f, 360.0f, 3, true, "Ewan Watahmee", 8,
-        { 0, 1, 3, 0, 2, 1, "Ewan" }, 35, 0.0f,
+        { 0, 1, 3, 0, 2, 1, 2, "Ewan" }, 35, 0.0f,
         "¡Aloha! Si ahorras suficientes Simoleons podrás mudarte a un dúplex de lujo como este.",
         "¡Jajaja! ¡Qué buena onda traes hoy!",
         "¡Eres un crack! Pásate cuando quieras a relajarte." });
 
-    // --- ROOM 8: SimQuarter / Glasstown (Room 13) ---
-    objects_.push_back({ 8, 705.0f, 555.0f, 0.0f, -1, "Estación Metro", "Volver a Urbania", -1, -2, 0.0f, 0.0f, 3, false });
-    npcs_.push_back({ 8, 785.0f, 540.0f, 3, true, "Abuela Hattie", 12,
-        { 1, 2, 0, 3, 3, 4, "Abuela Hattie" }, 50, 0.0f,
-        "¡Hola cariño! Bienvenido a SimQuarter. ¡Este barrio tiene alma, música y los mejores secretos!",
+    // --- ROOM 8: Barriada Sim - Glasstown (Room 13) ---
+    objects_.push_back({ 8, 705.0f, 555.0f, 0.0f, -1, "Estación Metro", "Volver a Miniópolis", -1, -2, 0.0f, 0.0f, 3, false });
+    npcs_.push_back({ 8, 785.0f, 540.0f, 3, true, "Yaya Bernarda", 12,
+        { 1, 2, 0, 3, 3, 4, 2, "Yaya Bernarda" }, 50, 0.0f,
+        "¡Hola cariño! Bienvenido a la Barriada Sim. ¡Este barrio tiene alma, música y los mejores secretos!",
         "¡Ay, qué risa me das, cielo! Nunca pierdas esa alegría.",
         "¡Qué educado! Así da gusto recibir visitas en el barrio." });
 
     // --- ROOM 9: Pantano del Bayou (Room 1) ---
-    objects_.push_back({ 9, 560.0f, 240.0f, 0.0f, -1, "Barca de vuelta", "Volver a SimQuarter", -1, -2, 0.0f, 0.0f, 8, false });
+    objects_.push_back({ 9, 560.0f, 240.0f, 0.0f, -1, "Barca de vuelta", "Volver a Barriada Sim", -1, -2, 0.0f, 0.0f, 8, false });
     npcs_.push_back({ 9, 640.0f, 228.0f, 3, true, "Fantasma Pritchard", 9,
-        { 0, 0, 1, 4, 2, 2, "Pritchard" }, 20, 0.0f,
+        { 0, 0, 1, 4, 2, 2, 2, "Pritchard" }, 20, 0.0f,
         "Uuuuuh... pocos Urbz se atreven a cruzar los puentes del Bayou al anochecer...",
         "¡Jajaja! ¡Incluso un fantasma sabe apreciar un buen chiste!",
         "Gracias, mortal... quizá no te asuste esta noche." });
 }
 
-void UrbzGame::set_room(int room_idx, bool do_fade) {
-    cur_room_ = std::clamp(room_idx, 0, NUM_ROOMS - 1);
+void UrbzGame::start_new_story_game() {
+    populate_rooms();
+    story_stage_ = 0;
+    goal_washed_ = false;
+    goal_ate_ = false;
+    goal_showered_ = false;
+    goal_met_darius_ = false;
+    simoleons_ = 150;
+    game_minutes_ = 9.0f * 60.0f;
+    motives_[0] = 0.65f; motives_[1] = 0.68f; motives_[2] = 0.78f; motives_[3] = 0.62f;
+    motives_[4] = 0.75f; motives_[5] = 0.88f; motives_[6] = 0.64f; motives_[7] = 0.75f;
+
+    set_room(2, true); // Start on King Tower Rooftop!
+    p_dir_ = 2;
+    facing_left_ = false; // Facing Cris Cardo!
+    opening_cutscene_pending_ = true;
+    opening_delay_ = 0.45f;
+    screen_ = GameScreen::PLAYING;
+    play_bgm(ROOMS_META[2].bgm_idx);
+}
+
+void UrbzGame::start_dialog_sequence(std::vector<DialogStep> seq, int on_finish_event) {
+    if (seq.empty()) return;
+    dialog_seq_ = std::move(seq);
+    dialog_seq_idx_ = 0;
+    dialog_choice_cursor_ = 0;
+    dialog_on_finish_event_ = on_finish_event;
+    dialog_open_ = true;
+    dialog_title_ = dialog_seq_[0].speaker;
+    dialog_portrait_ = dialog_seq_[0].portrait;
+    dialog_text_ = dialog_seq_[0].text;
+    play_sfx(3);
+}
+
+void UrbzGame::start_cris_intro_dialog() {
+    // EXACT Spanish ROM dialogue (strings 5782..5786) with real interactive player choice!
+    std::vector<DialogStep> seq;
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5782), format_rom_str(5783), format_rom_str(5785), 1, 2 });
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5784), "", "", -2, -2 });
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5786), "", "", -2, -2 });
+    start_dialog_sequence(std::move(seq), 1);
+}
+
+void UrbzGame::start_cris_fired_dialog() {
+    // EXACT Spanish ROM firing & attic offer sequence (strings 5787..5827)!
+    std::vector<DialogStep> seq;
+    // 0: "Te despido." -> Choice "¿Cómo?" / "¿Te las piras?"
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5787), format_rom_str(5788), format_rom_str(5789), 1, 2 });
+    // 1: Polite firing -> jump to 3
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5790), "", "", 3, 3 });
+    // 2: Blunt firing -> jump to 3
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5791), "", "", 3, 3 });
+    // 3: Sr. Reyes sold the skyscraper
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5794), "", "", 4, 4 });
+    // 4: Tío Millonetis bought it & fired everyone
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5797), "", "", 5, 5 });
+    // 5: Offer tutorial? (5800) -> 5802 ("¡Sí! Dame algunos consejos.") / 5803 ("Está bien...")
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5800), format_rom_str(5802), format_rom_str(5803), 6, 9 });
+    // 6..8: Authentic controls tutorial from ROM (5804, 5807, 5809)
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5804), "", "", 7, 7 });
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5807), "", "", 8, 8 });
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5809), "", "", 9, 9 });
+    // 9: Player asks to stay -> Cris lets you live in the unfinished attic! (5823)
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5823), format_rom_str(5824), format_rom_str(5825), 10, 10 });
+    // 10: Free vending machine + shower & eat instructions (5827) -> END
+    seq.push_back({ "Cris Cardo", 14, format_rom_str(5827), "", "", -2, -2 });
+
+    start_dialog_sequence(std::move(seq), 2);
+}
+
+void UrbzGame::set_room(int room_idx, bool do_fade, float custom_x, float custom_y) {
+    cur_room_ = std::clamp<int>(room_idx, 0, NUM_ROOMS - 1);
     const auto& meta = ROOMS_META[cur_room_];
 
-    // Dynamically load ONLY the current room .urmap into RAM (keeps PSP-1000 RAM super lean!)
     cur_room_data_.id = meta.id;
     cur_room_data_.name = meta.name;
     cur_room_data_.load(asset_dir_ + "/rooms/" + std::string(meta.id) + ".urmap");
 
     menu_open_ = false;
+    start_menu_open_ = false;
     dialog_open_ = false;
     using_object_ = false;
     buy_mode_ = false;
-    fade_timer_ = do_fade ? 0.22f : 0.0f;
+    fade_timer_ = do_fade ? 0.24f : 0.0f;
+    door_cooldown_ = 0.75f;
 
-    px_ = meta.spawn_x;
-    py_ = meta.spawn_y;
+    px_ = (custom_x >= 0.0f) ? custom_x : meta.spawn_x;
+    py_ = (custom_y >= 0.0f) ? custom_y : meta.spawn_y;
+    p_vx_ = 0.0f;
+    p_vy_ = 0.0f;
     p_dir_ = 4;
     facing_left_ = false;
 
@@ -788,41 +977,111 @@ void UrbzGame::set_room(int room_idx, bool do_fade) {
     int vw = zoom_2x_ ? (SCREEN_W / 2) : SCREEN_W;
     int vh = zoom_2x_ ? (VIEW_H / 2) : VIEW_H;
     cam_x_ = px_ - vw * 0.5f;
-    cam_y_ = py_ - vh * 0.5f;
+    cam_y_ = (py_ - 16.0f) - vh * 0.5f;
 }
 
 // ============================================================================
-// Physics, Collisions & Interactions
+// GBA-Faithful Physics, Sub-Pixel 2:1 Wall Sliding & Auto-Doors
 // ============================================================================
 
 bool UrbzGame::collides_at(float wx, float wy) const {
-    int ix = static_cast<int>(wx);
-    int iy = static_cast<int>(wy);
-    if (!cur_room_data_.is_walkable(ix - 4, iy - 2) ||
-        !cur_room_data_.is_walkable(ix + 4, iy - 2) ||
-        !cur_room_data_.is_walkable(ix - 4, iy + 3) ||
-        !cur_room_data_.is_walkable(ix + 4, iy + 3)) {
+    // Tight authentic GBA 5-point foot diamond (hugs 2:1 diagonal walls smoothly!)
+    if (!cur_room_data_.is_walkable_point(wx,        wy) ||
+        !cur_room_data_.is_walkable_point(wx - 4.0f, wy) ||
+        !cur_room_data_.is_walkable_point(wx + 4.0f, wy) ||
+        !cur_room_data_.is_walkable_point(wx,        wy - 2.2f) ||
+        !cur_room_data_.is_walkable_point(wx,        wy + 2.2f)) {
         return true;
     }
     for (const auto& o : objects_) {
         if (o.room_idx != cur_room_ || o.radius <= 0.0f) continue;
         float dx = wx - o.x;
-        float dy = (wy - o.y) * 1.45f;
+        float dy = (wy - o.y) * 1.55f;
         if (dx * dx + dy * dy < o.radius * o.radius) return true;
     }
     for (const auto& n : npcs_) {
         if (n.room_idx != cur_room_) continue;
         float dx = wx - n.x;
-        float dy = (wy - n.y) * 1.45f;
-        if (dx * dx + dy * dy < 12.0f * 12.0f) return true;
+        float dy = (wy - n.y) * 1.55f;
+        if (dx * dx + dy * dy < 11.5f * 11.5f) return true;
     }
     return false;
+}
+
+void UrbzGame::move_player_with_sliding(float dx, float dy) {
+    float dist = std::sqrt(dx * dx + dy * dy);
+    if (dist < 1e-4f) return;
+
+    int steps = std::max(1, static_cast<int>(std::ceil(dist / 2.0f)));
+    float sx = dx / static_cast<float>(steps);
+    float sy = dy / static_cast<float>(steps);
+
+    // Isometric 2:1 wall tangent unit vectors: (\) and (/)
+    static constexpr float TX = 0.89442719f;
+    static constexpr float TY = 0.44721360f;
+
+    for (int s = 0; s < steps; ++s) {
+        if (!collides_at(px_ + sx, py_ + sy)) {
+            px_ += sx;
+            py_ += sy;
+            continue;
+        }
+        // Project onto both 2:1 isometric wall tangents + cardinal axes, pick furthest legal slide!
+        float best_x = px_, best_y = py_;
+        float best_prog = 0.0f;
+
+        float dot1 = sx * TX + sy * TY;
+        float dot2 = sx * TX - sy * TY;
+        float cands[4][2] = {
+            { dot1 * TX, dot1 * TY },
+            { dot2 * TX, -dot2 * TY },
+            { sx, 0.0f },
+            { 0.0f, sy }
+        };
+        for (int c = 0; c < 4; ++c) {
+            float cx = cands[c][0], cy = cands[c][1];
+            float prog = cx * sx + cy * sy;
+            if (prog > best_prog + 1e-5f && !collides_at(px_ + cx, py_ + cy)) {
+                best_prog = prog;
+                best_x = px_ + cx;
+                best_y = py_ + cy;
+            }
+        }
+        if (best_prog > 0.0f) {
+            px_ = best_x;
+            py_ = best_y;
+        } else {
+            break;
+        }
+    }
+}
+
+void UrbzGame::check_auto_doors() {
+    if (door_cooldown_ > 0.0f) return;
+    // Automatic GBA-style doorway triggers when walking onto exit stairs / mats
+    for (const auto& o : objects_) {
+        if (o.room_idx != cur_room_ || o.motive_idx != -2 || o.target_room < 0) continue;
+        float dx = px_ - o.x;
+        float dy = py_ - o.y;
+        if (dx * dx + dy * dy < 16.0f * 16.0f) {
+            if (cur_room_ == 2 && story_stage_ < 2) {
+                // Cris won't let you leave the rooftop until you finish washing windows!
+                door_cooldown_ = 1.2f;
+                play_sfx(0);
+                show_toast("¡Acaba de limpiar las ventanas primero!", 2.2f);
+                return;
+            }
+            play_sfx(1);
+            set_room(o.target_room, true);
+            return;
+        }
+    }
 }
 
 void UrbzGame::update_nearest_target() {
     nearest_kind_ = 0;
     nearest_idx_ = -1;
-    float best_d2 = 54.0f * 54.0f;
+    float best_d2 = 52.0f * 52.0f;
 
     for (size_t i = 0; i < objects_.size(); ++i) {
         if (objects_[i].room_idx != cur_room_) continue;
@@ -880,6 +1139,10 @@ void UrbzGame::execute_menu_option(int action_id) {
     if (action_id == 0 && nearest_kind_ == 1 && nearest_idx_ >= 0) {
         const auto& o = objects_[nearest_idx_];
         if (o.motive_idx == -2 && o.target_room >= 0) {
+            if (cur_room_ == 2 && story_stage_ < 2) {
+                show_toast("Cris no te deja bajar hasta limpiar las ventanas.", 2.2f);
+                return;
+            }
             set_room(o.target_room, true);
             return;
         }
@@ -891,16 +1154,33 @@ void UrbzGame::execute_menu_option(int action_id) {
     } else if (action_id == 1 && nearest_kind_ == 1 && nearest_idx_ >= 0) {
         const auto& o = objects_[nearest_idx_];
         dialog_open_ = true;
+        dialog_seq_.clear();
+        dialog_seq_idx_ = -1;
         dialog_title_ = o.label;
         dialog_portrait_ = -1;
         const std::string& raw = texts_.get(static_cast<size_t>(o.desc_str_id));
-        dialog_text_ = raw.empty() ? "Un objeto auténtico de Urbania." : raw;
+        dialog_text_ = raw.empty() ? "Un objeto auténtico de Miniópolis." : raw;
     } else if (nearest_kind_ == 2 && nearest_idx_ >= 0) {
         auto& npc = npcs_[nearest_idx_];
         vec_to_dir5(npc.x - px_, npc.y - py_, p_dir_, facing_left_);
         vec_to_dir5(px_ - npc.x, py_ - npc.y, npc.dir, npc.flip_x);
-        play_sfx(3); // Real ROM Simlish voice clip!
+        play_sfx(3);
+
+        // If talking to Darius in Urbania Plaza, complete the Rep objective!
+        if (npc.name == "Darius" && !goal_met_darius_) {
+            goal_met_darius_ = true;
+            show_toast("¡Objetivo cumplido: Hablar con Darius!", 2.5f);
+        }
+
+        // If talking to Cris Cardo while still on opening shift, show helpful reminder!
+        if (npc.name == "Cris Cardo" && story_stage_ == 0 && action_id == 2) {
+            start_cris_intro_dialog();
+            return;
+        }
+
         dialog_open_ = true;
+        dialog_seq_.clear();
+        dialog_seq_idx_ = -1;
         dialog_title_ = npc.name;
         dialog_portrait_ = npc.portrait_idx;
         if (action_id == 2) {
@@ -926,119 +1206,439 @@ void UrbzGame::execute_menu_option(int action_id) {
 // Main Update Loop
 // ============================================================================
 
+static constexpr int QUIZ_COUNT = 4;
+
+struct QuizDef {
+    size_t q_str;
+    int num_opts;
+    size_t opt_str[4];
+    int opt_group[4]; // 0=Macarras, 1=Empollones, 2=Bohemios, 3=Ricachones
+};
+
+static const QuizDef QUIZ_DEFS[QUIZ_COUNT] = {
+    { 37, 4, { 38, 40, 41, 42 }, { 0, 1, 3, 2 } },
+    { 43, 3, { 44, 45, 46,  0 }, { 1, 2, 0, 0 } },
+    { 51, 3, { 52, 53, 54,  0 }, { 0, 2, 3, 0 } },
+    { 55, 3, { 56, 57, 58,  0 }, { 3, 2, 0, 0 } },
+};
+
+static const char* KBD_UPPER[4] = { "ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ ", "a-z  < OK" };
+static const char* KBD_LOWER[4] = { "abcdefghi", "jklmnopqr", "stuvwxyz ", "A-Z  < OK" };
+
 void UrbzGame::update(float dt, const InputState& in) {
     if (dt > 0.1f) dt = 0.1f;
     ui_time_ += dt;
     if (fade_timer_ > 0.0f) fade_timer_ = std::max(0.0f, fade_timer_ - dt);
     if (toast_timer_ > 0.0f) toast_timer_ = std::max(0.0f, toast_timer_ - dt);
+    if (door_cooldown_ > 0.0f) door_cooldown_ = std::max(0.0f, door_cooldown_ - dt);
 
-    // 1. TITLE SCREEN (supports Continuar / Nueva Partida when urbz_save.dat exists!)
-    if (screen_ == GameScreen::TITLE) {
-        if (has_save_) {
-            if (in.up_pressed || in.down_pressed) {
-                title_cursor_ = 1 - title_cursor_;
-                play_sfx(0);
-            }
-            if (in.start_pressed || in.action_pressed) {
-                play_sfx(1);
-                if (title_cursor_ == 0 && load_game()) {
-                    set_screen(GameScreen::PLAYING);
-                    show_toast("¡Partida cargada!", 2.0f);
-                } else {
-                    set_screen(GameScreen::CREATE_A_BOD);
-                }
-            }
-        } else {
-            if (in.start_pressed || in.action_pressed) {
-                play_sfx(1);
-                set_screen(GameScreen::CREATE_A_BOD);
-            }
-        }
-        return;
-    }
-
-    // 2. CREATE-A-BOD SCREEN
-    if (screen_ == GameScreen::CREATE_A_BOD) {
-        cab_rot_timer_ += dt;
-        if (cab_rot_timer_ > 1.8f) {
-            cab_rot_timer_ = 0.0f;
-            static const int DIRS[8] = { 4, 3, 2, 1, 0, 1, 2, 3 };
-            static const bool FLIP[8] = { false, false, false, false, false, true, true, true };
-            int step = (static_cast<int>(ui_time_ / 1.8f)) % 8;
-            cab_preview_dir_ = DIRS[step];
-            cab_preview_flip_ = FLIP[step];
-        }
-
-        if (in.up_pressed)   { cab_cursor_ = (cab_cursor_ + 5) % 6; play_sfx(0); }
-        if (in.down_pressed) { cab_cursor_ = (cab_cursor_ + 1) % 6; play_sfx(0); }
-        if (cab_cursor_ < 4) {
-            if (cab_cursor_ < cab_scroll_) cab_scroll_ = cab_cursor_;
-            if (cab_cursor_ >= cab_scroll_ + 4) cab_scroll_ = cab_cursor_ - 3;
-        } else if (cab_cursor_ == 4) {
-            cab_scroll_ = 1;
-        }
-
-        int delta = (in.right_pressed ? 1 : 0) - (in.left_pressed ? 1 : 0);
-        if (delta != 0) {
-            play_sfx(0);
-            switch (cab_cursor_) {
-                case 0: player_app_.gender = (player_app_.gender + 2 + delta) % 2; break;
-                case 1: player_app_.skin_tone = (player_app_.skin_tone + 4 + delta) % 4; break;
-                case 2: player_app_.hair_style = (player_app_.hair_style + 4 + delta) % 4; break;
-                case 3: player_app_.hair_color = (player_app_.hair_color + 6 + delta) % 6; break;
-                case 4: player_app_.shirt_color = (player_app_.shirt_color + 6 + delta) % 6;
-                        player_app_.pants_color = (player_app_.pants_color + 5 + delta) % 5; break;
-                default: break;
-            }
-        }
-        if (in.start_pressed || (in.action_pressed && cab_cursor_ == 5)) {
-            play_sfx(1);
-            populate_rooms();
-            set_room(0, false);
-            set_screen(GameScreen::PLAYING);
-            save_game();
-            has_save_ = true;
-            show_toast("¡Bienvenido a Urbania!", 2.2f);
-        }
-        if (in.cancel_pressed) {
-            play_sfx(0);
+    // ------------------------------------------------------------------------
+    // 1. INTRO SPLASH (Official EA / Maxis / Griptonite GBA Credits)
+    // ------------------------------------------------------------------------
+    if (screen_ == GameScreen::INTRO_SPLASH) {
+        splash_timer_ += dt;
+        if (splash_timer_ >= 5.2f || in.start_pressed || in.action_pressed) {
+            if (in.start_pressed || in.action_pressed) play_sfx(0);
             set_screen(GameScreen::TITLE);
         }
         return;
     }
 
-    // 3. GAMEPLAY
+    // ------------------------------------------------------------------------
+    // 2. TITLE SCREEN (Pulsa START -> Crear un Urb / Cargar un Urb / Libre)
+    // ------------------------------------------------------------------------
+    if (screen_ == GameScreen::TITLE) {
+        if (!title_menu_open_) {
+            if (in.start_pressed || in.action_pressed) {
+                play_sfx(1);
+                title_menu_open_ = true;
+                title_cursor_ = has_save_ ? 1 : 0;
+            }
+        } else {
+            int max_opts = has_save_ ? 3 : 2;
+            if (in.up_pressed)   { title_cursor_ = (title_cursor_ + max_opts - 1) % max_opts; play_sfx(0); }
+            if (in.down_pressed) { title_cursor_ = (title_cursor_ + 1) % max_opts; play_sfx(0); }
+            if (in.cancel_pressed) { title_menu_open_ = false; play_sfx(0); return; }
+            if (in.start_pressed || in.action_pressed) {
+                play_sfx(1);
+                if (title_cursor_ == 0) {
+                    set_screen(GameScreen::CREATE_A_BOD);
+                } else if (has_save_ && title_cursor_ == 1) {
+                    if (load_game()) {
+                        set_screen(GameScreen::PLAYING);
+                        show_toast("¡Partida cargada!", 2.0f);
+                    } else {
+                        set_screen(GameScreen::CREATE_A_BOD);
+                    }
+                } else {
+                    // Free exploration sandbox (all 10 rooms unlocked immediately!)
+                    populate_rooms();
+                    story_stage_ = 2;
+                    simoleons_ = 1156;
+                    set_room(0, false);
+                    set_screen(GameScreen::PLAYING);
+                    show_toast("Modo Libre: 10 zonas desbloqueadas", 2.2f);
+                }
+            }
+        }
+        return;
+    }
+
+    // ------------------------------------------------------------------------
+    // 3. CREATE-A-BOD (Authentic 4-Phase GBA Flow!)
+    // ------------------------------------------------------------------------
+    if (screen_ == GameScreen::CREATE_A_BOD) {
+        // Rotate Urb with L/R or gently auto-turn
+        static const int DIRS[8] = { 4, 3, 2, 1, 0, 1, 2, 3 };
+        static const bool FLIP[8] = { false, false, false, false, false, true, true, true };
+        if (in.prev_item) {
+            play_sfx(0);
+            cab_rot_timer_ = -3.0f;
+            static int rot_idx = 0;
+            rot_idx = (rot_idx + 7) % 8;
+            cab_preview_dir_ = DIRS[rot_idx];
+            cab_preview_flip_ = FLIP[rot_idx];
+        } else if (in.next_item) {
+            play_sfx(0);
+            cab_rot_timer_ = -3.0f;
+            static int rot_idx = 0;
+            rot_idx = (rot_idx + 1) % 8;
+            cab_preview_dir_ = DIRS[rot_idx];
+            cab_preview_flip_ = FLIP[rot_idx];
+        } else {
+            cab_rot_timer_ += dt;
+            if (cab_rot_timer_ > 1.8f) {
+                cab_rot_timer_ = 0.0f;
+                int step = (static_cast<int>(ui_time_ / 1.8f)) % 8;
+                cab_preview_dir_ = DIRS[step];
+                cab_preview_flip_ = FLIP[step];
+            }
+        }
+
+        // Phase 0: Crea un cuerpo (Género, Color de piel, Tipo de peinado, Color de cabello, Aceptar)
+        if (cab_phase_ == 0) {
+            if (in.up_pressed)   { cab_cursor_ = (cab_cursor_ + 4) % 5; play_sfx(0); }
+            if (in.down_pressed) { cab_cursor_ = (cab_cursor_ + 1) % 5; play_sfx(0); }
+            int delta = (in.right_pressed ? 1 : 0) - (in.left_pressed ? 1 : 0);
+            if (delta != 0 && cab_cursor_ < 4) {
+                play_sfx(0);
+                switch (cab_cursor_) {
+                    case 0: player_app_.gender = (player_app_.gender + 2 + delta) % 2; break;
+                    case 1: player_app_.skin_tone = (player_app_.skin_tone + 4 + delta) % 4; break;
+                    case 2: player_app_.hair_style = (player_app_.hair_style + 4 + delta) % 4; break;
+                    case 3: player_app_.hair_color = (player_app_.hair_color + 6 + delta) % 6; break;
+                    default: break;
+                }
+            }
+            if (in.start_pressed || (in.action_pressed && cab_cursor_ == 4)) {
+                play_sfx(1);
+                cab_phase_ = 1;
+                cab_cursor_ = 0;
+            } else if (in.cancel_pressed) {
+                play_sfx(0);
+                set_screen(GameScreen::TITLE);
+            }
+            return;
+        }
+
+        // Phase 1: Elige la ropa (Estilo 1..6, Camiseta, Pantalones/Falda, Aceptar)
+        if (cab_phase_ == 1) {
+            if (in.up_pressed)   { cab_cursor_ = (cab_cursor_ + 3) % 4; play_sfx(0); }
+            if (in.down_pressed) { cab_cursor_ = (cab_cursor_ + 1) % 4; play_sfx(0); }
+            int delta = (in.right_pressed ? 1 : 0) - (in.left_pressed ? 1 : 0);
+            if (delta != 0 && cab_cursor_ < 3) {
+                play_sfx(0);
+                if (cab_cursor_ == 0) {
+                    cab_style_ = (cab_style_ + 6 + delta) % 6;
+                    static const int PRESET_SHIRT[6] = { 0, 1, 2, 3, 4, 5 };
+                    static const int PRESET_PANTS[6] = { 0, 2, 1, 4, 3, 1 };
+                    player_app_.shirt_color = PRESET_SHIRT[cab_style_];
+                    player_app_.pants_color = PRESET_PANTS[cab_style_];
+                } else if (cab_cursor_ == 1) {
+                    player_app_.shirt_color = (player_app_.shirt_color + 6 + delta) % 6;
+                } else if (cab_cursor_ == 2) {
+                    player_app_.pants_color = (player_app_.pants_color + 5 + delta) % 5;
+                }
+            }
+            if (in.start_pressed || (in.action_pressed && cab_cursor_ == 3)) {
+                play_sfx(1);
+                cab_phase_ = 2;
+                quiz_q_ = 0;
+                quiz_cursor_ = 0;
+                quiz_done_ = false;
+                for (int i = 0; i < 4; ++i) quiz_scores_[i] = 0;
+            } else if (in.cancel_pressed) {
+                play_sfx(0);
+                cab_phase_ = 0;
+                cab_cursor_ = 0;
+            }
+            return;
+        }
+
+        // Phase 2: Preguntas (Official Rep Group Personality Quiz!)
+        if (cab_phase_ == 2) {
+            if (quiz_done_) {
+                if (in.action_pressed || in.start_pressed) {
+                    play_sfx(1);
+                    cab_phase_ = 3;
+                    kbd_row_ = 0;
+                    kbd_col_ = 0;
+                    cab_confirm_open_ = false;
+                } else if (in.cancel_pressed) {
+                    play_sfx(0);
+                    quiz_done_ = false;
+                    quiz_q_ = 0;
+                }
+                return;
+            }
+            const auto& q = QUIZ_DEFS[quiz_q_];
+            if (in.up_pressed)   { quiz_cursor_ = (quiz_cursor_ + q.num_opts - 1) % q.num_opts; play_sfx(0); }
+            if (in.down_pressed) { quiz_cursor_ = (quiz_cursor_ + 1) % q.num_opts; play_sfx(0); }
+            if (in.cancel_pressed) {
+                play_sfx(0);
+                if (quiz_q_ > 0) { --quiz_q_; quiz_cursor_ = 0; }
+                else { cab_phase_ = 1; cab_cursor_ = 0; }
+                return;
+            }
+            if (in.action_pressed || in.start_pressed) {
+                play_sfx(1);
+                quiz_scores_[q.opt_group[quiz_cursor_]] += 1;
+                quiz_q_++;
+                quiz_cursor_ = 0;
+                if (quiz_q_ >= QUIZ_COUNT) {
+                    int best_g = 0;
+                    for (int g = 1; g < 4; ++g) {
+                        if (quiz_scores_[g] > quiz_scores_[best_g]) best_g = g;
+                    }
+                    player_app_.rep_group = best_g;
+                    quiz_done_ = true;
+                }
+            }
+            return;
+        }
+
+        // Phase 3: Ponle nombre al Urb (GBA Virtual Keyboard + Confirmation Dialog!)
+        if (cab_phase_ == 3) {
+            if (cab_confirm_open_) {
+                if (in.up_pressed || in.down_pressed || in.left_pressed || in.right_pressed) {
+                    cab_confirm_cursor_ = 1 - cab_confirm_cursor_;
+                    play_sfx(0);
+                }
+                if (in.cancel_pressed) { cab_confirm_open_ = false; play_sfx(0); return; }
+                if (in.action_pressed || in.start_pressed) {
+                    play_sfx(1);
+                    if (cab_confirm_cursor_ == 0) {
+                        if (player_app_.name.empty()) player_app_.name = "Urb";
+                        set_screen(GameScreen::INTRO_CINEMATIC);
+                    } else {
+                        cab_confirm_open_ = false;
+                    }
+                }
+                return;
+            }
+
+            if (in.up_pressed)    { kbd_row_ = (kbd_row_ + 3) % 4; play_sfx(0); }
+            if (in.down_pressed)  { kbd_row_ = (kbd_row_ + 1) % 4; play_sfx(0); }
+            if (in.left_pressed)  { kbd_col_ = (kbd_col_ + 8) % 9; play_sfx(0); }
+            if (in.right_pressed) { kbd_col_ = (kbd_col_ + 1) % 9; play_sfx(0); }
+
+            if (in.start_pressed) {
+                play_sfx(1);
+                cab_confirm_open_ = true;
+                cab_confirm_cursor_ = 0;
+                return;
+            }
+            if (in.cancel_pressed) {
+                play_sfx(0);
+                if (!player_app_.name.empty()) {
+                    player_app_.name.pop_back();
+                } else {
+                    cab_phase_ = 2;
+                    quiz_done_ = true;
+                }
+                return;
+            }
+            if (in.action_pressed) {
+                if (kbd_row_ < 3) {
+                    char ch = (kbd_lower_ ? KBD_LOWER : KBD_UPPER)[kbd_row_][kbd_col_];
+                    if (player_app_.name.size() < 10) {
+                        player_app_.name.push_back(ch);
+                        play_sfx(0);
+                    }
+                } else {
+                    // Bottom utility row: cols 0..2 = a-z/A-Z, cols 3..5 = Borrar (<), cols 6..8 = OK
+                    if (kbd_col_ <= 2) {
+                        kbd_lower_ = !kbd_lower_;
+                        play_sfx(0);
+                    } else if (kbd_col_ <= 5) {
+                        if (!player_app_.name.empty()) player_app_.name.pop_back();
+                        play_sfx(0);
+                    } else {
+                        play_sfx(1);
+                        cab_confirm_open_ = true;
+                        cab_confirm_cursor_ = 0;
+                    }
+                }
+            }
+            return;
+        }
+        return;
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. INTRO CINEMATIC ("¡Mira! La legendaria Miniópolis...")
+    // ------------------------------------------------------------------------
+    if (screen_ == GameScreen::INTRO_CINEMATIC) {
+        cine_timer_ += dt;
+        int slide = static_cast<int>(cine_timer_ / 3.2f);
+        if (slide != cine_slide_) {
+            cine_slide_ = slide;
+            if (cine_slide_ == 2) {
+                // Smoothly cut to King Tower Rooftop for final title card!
+                set_room(2, true);
+            }
+        }
+        // Gentle scenic pan across Miniópolis plaza / King Tower rooftop
+        if (cine_slide_ < 2) {
+            cam_x_ = 360.0f + cine_timer_ * 34.0f;
+            cam_y_ = 460.0f + cine_timer_ * 14.0f;
+        } else {
+            cam_x_ = 24.0f + (cine_timer_ - 6.4f) * 20.0f;
+            cam_y_ = 160.0f + (cine_timer_ - 6.4f) * 14.0f;
+        }
+
+        if (cine_timer_ >= 12.6f || in.start_pressed || in.action_pressed) {
+            if (in.start_pressed || in.action_pressed) play_sfx(1);
+            start_new_story_game();
+        }
+        return;
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. GAMEPLAY
+    // ------------------------------------------------------------------------
+    if (opening_cutscene_pending_) {
+        opening_delay_ -= dt;
+        if (opening_delay_ <= 0.0f) {
+            opening_cutscene_pending_ = false;
+            start_cris_intro_dialog();
+        }
+    }
+
     if (in.select_pressed) {
         zoom_2x_ = !zoom_2x_;
         play_sfx(0);
     }
 
-    // START = quick save game!
-    if (in.start_pressed && !menu_open_ && !dialog_open_ && !buy_mode_) {
-        if (save_game()) {
-            has_save_ = true;
-            play_sfx(1);
-            show_toast("¡Partida guardada!", 2.0f);
+    // Authentic START Pause Menu (Objetivos / Rep / Bolsillos / Ciudad & Guardar)
+    if (in.start_pressed && !menu_open_ && !dialog_open_ && !buy_mode_ && !using_object_) {
+        start_menu_open_ = !start_menu_open_;
+        start_menu_cursor_ = 0;
+        play_sfx(0);
+        return;
+    }
+    if (start_menu_open_) {
+        if (in.prev_item || in.left_pressed)  { start_menu_tab_ = (start_menu_tab_ + 3) % 4; start_menu_cursor_ = 0; play_sfx(0); }
+        if (in.next_item || in.right_pressed) { start_menu_tab_ = (start_menu_tab_ + 1) % 4; start_menu_cursor_ = 0; play_sfx(0); }
+        if (in.cancel_pressed) { start_menu_open_ = false; play_sfx(0); return; }
+
+        if (start_menu_tab_ == 3) {
+            int n_items = NUM_ROOMS + 2; // 0=Guardar, 1..10=Rooms, 11=Volver al Título
+            if (in.up_pressed)   { start_menu_cursor_ = (start_menu_cursor_ + n_items - 1) % n_items; play_sfx(0); }
+            if (in.down_pressed) { start_menu_cursor_ = (start_menu_cursor_ + 1) % n_items; play_sfx(0); }
+            if (in.action_pressed) {
+                if (start_menu_cursor_ == 0) {
+                    if (save_game()) {
+                        has_save_ = true;
+                        play_sfx(1);
+                        start_menu_open_ = false;
+                        show_toast("¡Partida guardada!", 2.0f);
+                    }
+                } else if (start_menu_cursor_ >= 1 && start_menu_cursor_ <= NUM_ROOMS) {
+                    int target = start_menu_cursor_ - 1;
+                    if (story_stage_ < 2 && target != 2) {
+                        play_sfx(0);
+                        show_toast("Termina primero tu turno en la Azotea.", 2.0f);
+                    } else {
+                        play_sfx(1);
+                        start_menu_open_ = false;
+                        set_room(target, true);
+                    }
+                } else {
+                    play_sfx(0);
+                    start_menu_open_ = false;
+                    set_screen(GameScreen::TITLE);
+                }
+            }
         }
+        return;
     }
 
-    // L / R quick travel across ALL 10 real GBA rooms!
+    // L / R quick travel across unlocked rooms (free once past opening shift!)
     if (!menu_open_ && !dialog_open_ && !buy_mode_ && !using_object_) {
-        if (in.prev_item) { play_sfx(0); set_room((cur_room_ + NUM_ROOMS - 1) % NUM_ROOMS, true); return; }
-        if (in.next_item) { play_sfx(0); set_room((cur_room_ + 1) % NUM_ROOMS, true); return; }
+        if (in.prev_item || in.next_item) {
+            if (story_stage_ < 2) {
+                play_sfx(0);
+                show_toast("Limpia las ventanas primero (o pulsa START).", 2.0f);
+            } else {
+                play_sfx(0);
+                int dir = in.next_item ? 1 : (NUM_ROOMS - 1);
+                set_room((cur_room_ + dir) % NUM_ROOMS, true);
+                return;
+            }
+        }
     }
 
     // In-game clock & gentle motive decay
     game_minutes_ += dt * 1.4f;
     if (game_minutes_ >= 24.0f * 60.0f) game_minutes_ -= 24.0f * 60.0f;
-    const float decay[8] = { 0.0022f, 0.0014f, 0.0018f, 0.0015f, 0.0012f, 0.0024f, 0.0016f, 0.0004f };
+    const float decay[8] = { 0.0020f, 0.0013f, 0.0016f, 0.0014f, 0.0011f, 0.0021f, 0.0014f, 0.0003f };
     for (int i = 0; i < 8; ++i) motives_[i] = std::max(0.05f, motives_[i] - decay[i] * dt);
 
-    // Dialogue overlay
+    // Interactive Dialogue & Branching Choices (faithful GBA conversation tree!)
     if (dialog_open_) {
-        if (in.action_pressed || in.cancel_pressed) {
-            dialog_open_ = false;
-            play_sfx(0);
+        bool has_choices = (dialog_seq_idx_ >= 0 && dialog_seq_idx_ < static_cast<int>(dialog_seq_.size()) &&
+                            !dialog_seq_[dialog_seq_idx_].opt_a.empty());
+        if (has_choices) {
+            if (in.up_pressed || in.down_pressed) {
+                dialog_choice_cursor_ = 1 - dialog_choice_cursor_;
+                play_sfx(0);
+            }
+        }
+        if (in.action_pressed || (!has_choices && in.cancel_pressed)) {
+            if (dialog_seq_idx_ >= 0 && dialog_seq_idx_ < static_cast<int>(dialog_seq_.size())) {
+                const auto& cur_step = dialog_seq_[dialog_seq_idx_];
+                int next_idx = has_choices
+                    ? (dialog_choice_cursor_ == 0 ? cur_step.next_a : cur_step.next_b)
+                    : cur_step.next_a;
+                if (next_idx == -1) next_idx = dialog_seq_idx_ + 1;
+                if (next_idx >= 0 && next_idx < static_cast<int>(dialog_seq_.size())) {
+                    dialog_seq_idx_ = next_idx;
+                    dialog_choice_cursor_ = 0;
+                    dialog_title_ = dialog_seq_[next_idx].speaker;
+                    dialog_portrait_ = dialog_seq_[next_idx].portrait;
+                    dialog_text_ = dialog_seq_[next_idx].text;
+                    play_sfx(3);
+                } else {
+                    int ev = dialog_on_finish_event_;
+                    dialog_open_ = false;
+                    dialog_seq_.clear();
+                    dialog_seq_idx_ = -1;
+                    dialog_on_finish_event_ = 0;
+                    play_sfx(0);
+                    if (ev == 1) {
+                        show_toast("Objetivo: Ve al cartel azul y limpia las ventanas.", 3.0f);
+                    } else if (ev == 2) {
+                        story_stage_ = 2;
+                        save_game();
+                        has_save_ = true;
+                        show_toast("¡Ático y Miniópolis desbloqueados! [START] Objetivos", 3.2f);
+                    }
+                }
+            } else {
+                dialog_open_ = false;
+                play_sfx(0);
+            }
         }
         return;
     }
@@ -1054,19 +1654,41 @@ void UrbzGame::update(float dt, const InputState& in) {
         return;
     }
 
-    // Timed object interaction
+    // Timed object interaction (with real GBA vertical progress bar!)
     if (using_object_) {
         use_progress_ += dt / use_duration_;
-        anim_timer_ += dt;
         if (use_progress_ >= 1.0f || in.cancel_pressed) {
             if (use_progress_ >= 1.0f && active_obj_idx_ >= 0 && active_obj_idx_ < static_cast<int>(objects_.size())) {
                 const auto& o = objects_[active_obj_idx_];
+                if (o.motive_idx == -3) {
+                    // Window-washing job on King Tower Rooftop!
+                    simoleons_ += 60;
+                    play_sfx(2);
+                    goal_washed_ = true;
+                    using_object_ = false;
+                    active_obj_idx_ = -1;
+                    use_progress_ = 0.0f;
+                    if (story_stage_ == 0) {
+                        story_stage_ = 1;
+                        start_cris_fired_dialog();
+                    } else {
+                        show_toast("¡Turno completado! +$60 Simoleons", 2.0f);
+                    }
+                    return;
+                }
                 if (o.motive_idx >= 0 && o.motive_idx < 8) {
                     motives_[o.motive_idx] = std::min(1.0f, motives_[o.motive_idx] + o.motive_gain);
+                    if (o.motive_idx == 0 && !goal_ate_) {
+                        goal_ate_ = true;
+                        show_toast("¡Objetivo cumplido: Comer algo!", 2.2f);
+                    } else if (o.motive_idx == 1 && !goal_showered_) {
+                        goal_showered_ = true;
+                        show_toast("¡Objetivo cumplido: Ducharse en el Ático!", 2.2f);
+                    }
                 }
-                if (cur_room_ == 1) {
+                if (cur_room_ == 1 && o.label == "Ordenador recepción") {
                     simoleons_ += 45;
-                    play_sfx(2); // Real cash chime!
+                    play_sfx(2);
                     show_toast("+$45 Simoleons!", 1.8f);
                 } else {
                     play_sfx(1);
@@ -1079,7 +1701,7 @@ void UrbzGame::update(float dt, const InputState& in) {
         return;
     }
 
-    // Buy mode (Apartment & Duplex!)
+    // Buy mode (Ático & Dúplex)
     if (in.buy_toggle && (cur_room_ == 0 || cur_room_ == 7)) {
         buy_mode_ = !buy_mode_;
         play_sfx(0);
@@ -1092,7 +1714,7 @@ void UrbzGame::update(float dt, const InputState& in) {
         if (in.action_pressed && simoleons_ >= 75) {
             float drop_x = px_ + (facing_left_ ? -26.0f : 26.0f);
             float drop_y = py_ + 6.0f;
-            if (cur_room_data_.is_walkable(static_cast<int>(drop_x), static_cast<int>(drop_y))) {
+            if (cur_room_data_.is_walkable_point(drop_x, drop_y)) {
                 simoleons_ -= 75;
                 motives_[7] = std::min(1.0f, motives_[7] + 0.14f);
                 objects_.push_back({ cur_room_, drop_x, drop_y, 13.0f, selected_furn_,
@@ -1106,56 +1728,69 @@ void UrbzGame::update(float dt, const InputState& in) {
         return;
     }
 
-    // Movement + solid 8x8 real GBA sliding collisions
+    // GBA-Faithful Isometric Movement + Sprint + Stairs + 2:1 Sub-pixel Wall Sliding
+    on_stairs_ = cur_room_data_.is_stairs_at(px_, py_);
     float mag = std::sqrt(in.move_x * in.move_x + in.move_y * in.move_y);
     float target_vx = 0.0f, target_vy = 0.0f;
+    running_ = false;
+
     if (mag > 0.12f) {
         float nx = in.move_x / std::max(1.0f, mag);
         float ny = in.move_y / std::max(1.0f, mag);
-        target_vx = nx * 86.0f;
-        target_vy = ny * 54.0f;
+        float speed_mul = 1.0f;
+        if (in.run_held && !on_stairs_) {
+            speed_mul = 1.42f;
+            running_ = true;
+        }
+        if (on_stairs_) speed_mul *= 0.74f;
+        target_vx = nx * 82.0f * speed_mul;
+        target_vy = ny * 48.0f * speed_mul;
         vec_to_dir5(nx, ny, p_dir_, facing_left_);
         moving_ = true;
     } else {
         moving_ = false;
     }
 
-    float accel = moving_ ? 16.0f : 18.0f;
+    float accel = moving_ ? 20.0f : 22.0f;
     p_vx_ += (target_vx - p_vx_) * std::min(1.0f, accel * dt);
     p_vy_ += (target_vy - p_vy_) * std::min(1.0f, accel * dt);
 
-    float next_x = px_ + p_vx_ * dt;
-    float next_y = py_ + p_vy_ * dt;
-    if (!collides_at(next_x, py_)) px_ = next_x; else p_vx_ = 0.0f;
-    if (!collides_at(px_, next_y)) py_ = next_y; else p_vy_ = 0.0f;
+    float old_x = px_, old_y = py_;
+    move_player_with_sliding(p_vx_ * dt, p_vy_ * dt);
+    float moved = std::sqrt((px_ - old_x) * (px_ - old_x) + (py_ - old_y) * (py_ - old_y));
 
-    if (moving_) {
-        anim_timer_ += dt * 13.0f;
-        anim_frame_ = static_cast<int>(anim_timer_) % 12;
-    } else {
-        anim_timer_ = 0.0f;
+    // Distance-synced 12-frame walk cycle (ZERO foot sliding on floor!)
+    if (moved > 0.08f) {
+        walk_dist_ += moved;
+        anim_frame_ = static_cast<int>(walk_dist_ / 5.2f) % 12;
+    } else if (!moving_) {
+        walk_dist_ = 0.0f;
         anim_frame_ = 0;
     }
+
+    check_auto_doors();
 
     for (auto& n : npcs_) {
         if (n.room_idx != cur_room_) continue;
         n.timer += dt;
-        if (n.timer > 3.2f) {
+        if (n.timer > 2.6f) {
             n.timer = 0.0f;
             float dx = px_ - n.x, dy = py_ - n.y;
-            if (dx * dx + dy * dy < 110.0f * 110.0f) vec_to_dir5(dx, dy, n.dir, n.flip_x);
+            if (dx * dx + dy * dy < 115.0f * 115.0f) vec_to_dir5(dx, dy, n.dir, n.flip_x);
         }
     }
 
     update_nearest_target();
     if (in.action_pressed && nearest_kind_ != 0) open_interaction_menu();
 
-    // Smooth camera clamped cleanly inside real room bounds
+    // Smooth GBA camera with subtle directional lookahead, clamped cleanly to room bounds
     const auto& meta = ROOMS_META[cur_room_];
     int vw = zoom_2x_ ? (SCREEN_W / 2) : SCREEN_W;
     int vh = zoom_2x_ ? (VIEW_H / 2) : VIEW_H;
-    float target_cx = px_ - vw * 0.5f;
-    float target_cy = (py_ - 16.0f) - vh * 0.5f;
+    float look_x = p_vx_ * 0.14f;
+    float look_y = p_vy_ * 0.14f;
+    float target_cx = (px_ + look_x) - vw * 0.5f;
+    float target_cy = (py_ - 16.0f + look_y) - vh * 0.5f;
     if (cur_room_data_.width > vw) {
         target_cx = std::clamp(target_cx, meta.min_cam_x, float(cur_room_data_.width - vw));
     } else {
@@ -1166,12 +1801,12 @@ void UrbzGame::update(float dt, const InputState& in) {
     } else {
         target_cy = (cur_room_data_.height - vh) * 0.5f;
     }
-    cam_x_ += (target_cx - cam_x_) * std::min(1.0f, dt * 8.0f);
-    cam_y_ += (target_cy - cam_y_) * std::min(1.0f, dt * 8.0f);
+    cam_x_ += (target_cx - cam_x_) * std::min(1.0f, dt * 8.5f);
+    cam_y_ += (target_cy - cam_y_) * std::min(1.0f, dt * 8.5f);
 }
 
 // ============================================================================
-// Drawing Primitives
+// Drawing Primitives (including authentic GBA elliptical character shadow!)
 // ============================================================================
 
 void UrbzGame::draw_rect_buf(uint32_t* fb, int fbw, int fbh, int x, int y, int w, int h, uint32_t col) {
@@ -1201,6 +1836,29 @@ void UrbzGame::draw_rect_alpha_buf(uint32_t* fb, int fbw, int fbh, int x, int y,
     }
 }
 
+void UrbzGame::draw_shadow_buf(uint32_t* fb, int fbw, int fbh, int cx, int cy, int rx, int ry) {
+    if (rx <= 0 || ry <= 0) return;
+    int y0 = std::max(0, cy - ry), y1 = std::min(fbh - 1, cy + ry);
+    int x0 = std::max(0, cx - rx), x1 = std::min(fbw - 1, cx + rx);
+    int rx2 = rx * rx, ry2 = ry * ry, r2 = rx2 * ry2;
+    for (int py = y0; py <= y1; ++py) {
+        int dy = py - cy;
+        int dy2 = dy * dy * rx2;
+        uint32_t* row = fb + py * fbw;
+        for (int px = x0; px <= x1; ++px) {
+            int dx = px - cx;
+            if (dx * dx * ry2 + dy2 <= r2) {
+                uint32_t d = row[px];
+                // Authentic translucent dark GBA ground shadow (~48% darken)
+                uint32_t r = ((d & 0xFF) * 132) >> 8;
+                uint32_t g = (((d >> 8) & 0xFF) * 124) >> 8;
+                uint32_t b = (((d >> 16) & 0xFF) * 140) >> 8;
+                row[px] = 0xFF000000u | (b << 16) | (g << 8) | r;
+            }
+        }
+    }
+}
+
 void UrbzGame::draw_sprite_buf(uint32_t* fb, int fbw, int fbh, const Sprite& spr, int x, int y,
                                bool flip_x, int scale) {
     if (spr.pixels.empty() || scale < 1) return;
@@ -1214,9 +1872,10 @@ void UrbzGame::draw_sprite_buf(uint32_t* fb, int fbw, int fbh, const Sprite& spr
             for (int oy = 0; oy < scale; ++oy) {
                 int py = dy0 + sy * scale + oy;
                 if (py < 0 || py >= fbh) continue;
+                uint32_t* drow = fb + py * fbw;
                 for (int ox = 0; ox < scale; ++ox) {
                     int px = dx0 + sx * scale + ox;
-                    if (px >= 0 && px < fbw) fb[py * fbw + px] = c;
+                    if (px >= 0 && px < fbw) drow[px] = c;
                 }
             }
         }
@@ -1224,8 +1883,8 @@ void UrbzGame::draw_sprite_buf(uint32_t* fb, int fbw, int fbh, const Sprite& spr
 }
 
 void UrbzGame::draw_indexed_buf(uint32_t* fb, int fbw, int fbh, const IndexedSprite& spr,
-                                const std::array<uint32_t, 16>& pal,
-                                int x, int y, bool flip_x, int scale) {
+                                const std::array<uint32_t, 16>& pal, int x, int y,
+                                bool flip_x, int scale) {
     if (spr.indices.empty() || scale < 1) return;
     int dx0 = x - (flip_x ? (spr.width - 1 - spr.pivot_x) : spr.pivot_x) * scale;
     int dy0 = y - spr.pivot_y * scale;
@@ -1233,14 +1892,16 @@ void UrbzGame::draw_indexed_buf(uint32_t* fb, int fbw, int fbh, const IndexedSpr
         const uint8_t* srow = spr.indices.data() + sy * spr.width;
         for (int sx = 0; sx < spr.width; ++sx) {
             uint8_t idx = srow[flip_x ? (spr.width - 1 - sx) : sx];
-            if (idx == 0) continue;
-            uint32_t c = pal[idx & 15];
+            if (idx == 0 || idx >= 16) continue;
+            uint32_t c = pal[idx];
+            if ((c >> 24) < 128) continue;
             for (int oy = 0; oy < scale; ++oy) {
                 int py = dy0 + sy * scale + oy;
                 if (py < 0 || py >= fbh) continue;
+                uint32_t* drow = fb + py * fbw;
                 for (int ox = 0; ox < scale; ++ox) {
                     int px = dx0 + sx * scale + ox;
-                    if (px >= 0 && px < fbw) fb[py * fbw + px] = c;
+                    if (px >= 0 && px < fbw) drow[px] = c;
                 }
             }
         }
@@ -1248,37 +1909,24 @@ void UrbzGame::draw_indexed_buf(uint32_t* fb, int fbw, int fbh, const IndexedSpr
 }
 
 void UrbzGame::draw_urb_buf(uint32_t* fb, int fbw, int fbh, const UrbAppearance& app, int dir, bool flip_x,
-                            int anim_mode, int frame, int sx, int sy, int scale) {
-    const auto& gs = genders_[std::clamp(app.gender, 0, 1)];
-    int h = std::clamp(app.hair_style, 0, 3);
-    int d = std::clamp(dir, 0, 4);
-
-    std::array<uint32_t, 16> body_pal, head_pal;
-    build_character_palettes(app, body_pal, head_pal);
-
-    int sw = 7 * scale, sh = 3 * scale;
-    for (int dy = -sh; dy <= sh; ++dy) {
-        int py = sy + dy;
-        if (py < 0 || py >= fbh) continue;
-        float t = float(dy) / float(std::max(1, sh));
-        int hw = static_cast<int>(sw * std::sqrt(std::max(0.0f, 1.0f - t * t)));
-        for (int dx = -hw; dx <= hw; ++dx) {
-            int px = sx + dx;
-            if (px < 0 || px >= fbw) continue;
-            uint32_t bg = fb[py * fbw + px];
-            uint32_t r = ((bg & 0xFF) * 140) >> 8;
-            uint32_t g = (((bg >> 8) & 0xFF) * 140) >> 8;
-            uint32_t b = (((bg >> 16) & 0xFF) * 140) >> 8;
-            fb[py * fbw + px] = 0xFF000000u | (b << 16) | (g << 8) | r;
-        }
+                            int anim_mode, int frame, int sx, int sy, int scale, bool with_shadow) {
+    if (with_shadow) {
+        draw_shadow_buf(fb, fbw, fbh, sx, sy + 1 * scale, 8 * scale, 4 * scale);
     }
+    int g = std::clamp<int>(app.gender, 0, 1);
+    int h = std::clamp<int>(app.hair_style, 0, 3);
+    int d = std::clamp<int>(dir, 0, 4);
+    const auto& gs = genders_[g];
+
+    std::array<uint32_t, 16> body_pal{}, head_pal{};
+    build_character_palettes(app, body_pal, head_pal);
 
     const IndexedSprite* body = &gs.body_idle[d];
     const IndexedSprite* head = &gs.head_idle[h][d];
     if (anim_mode == 1 && !gs.body_walk[d].empty()) {
-        int f = frame % static_cast<int>(gs.body_walk[d].size());
-        body = &gs.body_walk[d][f];
-        if (!gs.head_walk[h][d].empty()) head = &gs.head_walk[h][d][f % static_cast<int>(gs.head_walk[h][d].size())];
+        int fi = frame % static_cast<int>(gs.body_walk[d].size());
+        body = &gs.body_walk[d][fi];
+        if (!gs.head_walk[h][d].empty()) head = &gs.head_walk[h][d][fi % gs.head_walk[h][d].size()];
     } else if (anim_mode == 2 && !gs.body_act.empty()) {
         body = &gs.body_act[0];
         if (!gs.head_act[h].empty()) head = &gs.head_act[h][0];
@@ -1291,51 +1939,50 @@ void UrbzGame::draw_urb_buf(uint32_t* fb, int fbw, int fbh, const UrbAppearance&
 void UrbzGame::draw_gba_text(uint32_t* fb, int fbw, int fbh, const GbaFont& font,
                              int x, int y, const std::string& utf8, uint32_t fg_abgr,
                              int scale, int max_w) {
-    if (font.widths.empty() || scale < 1) return;
+    if (font.widths.empty() || font.data.empty()) return;
     auto codes = utf8_to_gba_codes(utf8);
     int cx = x, cy = y;
-    const uint32_t shadow_col = abgr(20, 10, 32);
+    const int line_h = (font.height + 2) * scale;
+    const uint32_t shadow_col = abgr(18, 8, 28);
 
-    for (size_t i = 0; i < codes.size(); ++i) {
-        uint8_t code = codes[i];
-        if (code == '\n') {
-            cx = x;
-            cy += (font.height + 2) * scale;
-            continue;
-        }
+    for (size_t idx = 0; idx < codes.size(); ++idx) {
+        uint8_t code = codes[idx];
+        if (code == '\n') { cx = x; cy += line_h; continue; }
         if (code < font.first || code > font.last) continue;
-        int ci = code - font.first;
-        int gw = font.widths[ci];
 
         if (max_w > 0 && code == ' ') {
             int next_w = 0;
-            for (size_t j = i + 1; j < codes.size() && codes[j] != ' ' && codes[j] != '\n'; ++j) {
-                if (codes[j] >= font.first && codes[j] <= font.last)
+            for (size_t j = idx + 1; j < codes.size() && codes[j] != ' ' && codes[j] != '\n'; ++j) {
+                if (codes[j] >= font.first && codes[j] <= font.last) {
                     next_w += font.widths[codes[j] - font.first] * scale;
+                }
             }
-            if (cx + gw * scale + next_w > x + max_w) {
-                cx = x;
-                cy += (font.height + 2) * scale;
+            if (cx + font.widths[code - font.first] * scale + next_w > x + max_w) {
+                cx = x; cy += line_h;
                 continue;
             }
         }
 
-        uint16_t goff = font.offsets[ci];
-        int nib = 0;
-        for (int gx = 0; gx < gw; ++gx) {
-            for (int gy = 0; gy < font.height; ++gy) {
-                size_t bi = size_t(goff) + size_t(nib >> 1);
-                uint8_t val = 0;
-                if (bi < font.data.size()) val = (nib & 1) ? (font.data[bi] >> 4) : (font.data[bi] & 0xF);
-                ++nib;
-                if (val == 0) continue;
-                uint32_t col = (val == 2) ? shadow_col : fg_abgr;
+        int gi = code - font.first;
+        int gw = font.widths[gi];
+        int off = font.offsets[gi];
+
+        for (int col = 0; col < gw; ++col) {
+            for (int row = 0; row < font.height; ++row) {
+                int ni = col * font.height + row;
+                int bi = off + (ni >> 1);
+                if (bi >= static_cast<int>(font.data.size())) break;
+                uint8_t b = font.data[bi];
+                uint8_t nib = (ni & 1) ? ((b >> 4) & 0xF) : (b & 0xF);
+                if (nib == 0) continue;
+                uint32_t col_px = (nib == 1) ? fg_abgr : shadow_col;
                 for (int oy = 0; oy < scale; ++oy) {
-                    int py = cy + gy * scale + oy;
+                    int py = cy + row * scale + oy;
                     if (py < 0 || py >= fbh) continue;
+                    uint32_t* drow = fb + py * fbw;
                     for (int ox = 0; ox < scale; ++ox) {
-                        int px = cx + gx * scale + ox;
-                        if (px >= 0 && px < fbw) fb[py * fbw + px] = col;
+                        int px = cx + col * scale + ox;
+                        if (px >= 0 && px < fbw) drow[px] = col_px;
                     }
                 }
             }
@@ -1361,7 +2008,58 @@ void UrbzGame::draw_yellow_arrow_buf(uint32_t* fb, int fbw, int fbh, int cx, int
 }
 
 // ============================================================================
-// Screen 1: Real ROM Title Screen
+// Screen 0: Official GBA Intro Splash (EA GAMES / Maxis / Amaze-Griptonite)
+// ============================================================================
+
+void UrbzGame::render_intro_splash(uint32_t* fb) {
+    std::fill(fb, fb + SCREEN_W * SCREEN_H, abgr(14, 6, 24));
+
+    // Subtle animated neon purple bars
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, 0, 22, SCREEN_W, 3, abgr(124, 52, 184));
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, 0, SCREEN_H - 25, SCREEN_W, 3, abgr(124, 52, 184));
+
+    if (splash_timer_ < 2.6f) {
+        // Card 1: EA GAMES & MAXIS official strings from ROM!
+        std::string ea = "EA GAMES  *  MAXIS";
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_big_, (SCREEN_W - font_big_.measure(ea, 1)) / 2, 74,
+                      ea, abgr(255, 236, 104), 1);
+
+        std::string s25 = texts_.get(25);
+        std::string s26 = texts_.get(26);
+        std::string s22 = texts_.get(22);
+        if (s25.empty()) s25 = "EA GAMES(TM) es una marca de Electronic Arts(TM)";
+        if (s26.empty()) s26 = "Maxis(TM) es una marca de Electronic Arts(TM)";
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, (SCREEN_W - font_hud_.measure(s25, 1)) / 2, 120, s25, abgr(236, 226, 250), 1);
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, (SCREEN_W - font_hud_.measure(s26, 1)) / 2, 138, s26, abgr(236, 226, 250), 1);
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, 44, 174, s22, abgr(196, 176, 224), 1, SCREEN_W - 88);
+    } else {
+        // Card 2: Amaze Entertainment / Griptonite + Los Urbz PSP
+        std::string gr = "AMAZE  /  GRIPTONITE GAMES";
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_big_, (SCREEN_W - font_big_.measure(gr, 1)) / 2, 66,
+                      gr, abgr(148, 232, 255), 1);
+
+        std::string s23 = texts_.get(23);
+        if (!s23.empty()) {
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, 44, 110, s23, abgr(236, 226, 250), 1, SCREEN_W - 88);
+        }
+        std::string port = "Port Nativo PSP (480x272 * 60 FPS)";
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, (SCREEN_W - font_ui_.measure(port, 1)) / 2, 206,
+                      port, abgr(255, 232, 104), 1);
+    }
+
+    // Smooth fade-in / fade-out per card
+    float local_t = std::fmod(splash_timer_, 2.6f);
+    float fade = 0.0f;
+    if (local_t < 0.35f) fade = 1.0f - (local_t / 0.35f);
+    else if (local_t > 2.25f) fade = (local_t - 2.25f) / 0.35f;
+    if (fade > 0.01f) {
+        draw_rect_alpha_buf(fb, SCREEN_W, SCREEN_H, 0, 0, SCREEN_W, SCREEN_H,
+                            abgr(10, 4, 18, static_cast<uint8_t>(std::clamp(fade, 0.0f, 1.0f) * 255.0f)));
+    }
+}
+
+// ============================================================================
+// Screen 1: Real ROM Title Screen + Authentic GBA Main Menu
 // ============================================================================
 
 void UrbzGame::render_title(uint32_t* fb) {
@@ -1372,16 +2070,9 @@ void UrbzGame::render_title(uint32_t* fb) {
     draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_title_static_[st_fr], 8, 8);
     draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_title_logo_es_, 8, 8);
 
-    if (has_save_) {
-        // Show "Continuar" / "Nueva Partida" inside lower black billboard!
-        std::string s0 = (title_cursor_ == 0) ? "> Continuar" : "  Continuar";
-        std::string s1 = (title_cursor_ == 1) ? "> Nueva Partida" : "  Nueva Partida";
-        draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_hud_, 18, 75, s0,
-                      title_cursor_ == 0 ? abgr(255, 232, 92) : abgr(220, 216, 235), 1);
-        draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_hud_, 18, 86, s1,
-                      title_cursor_ == 1 ? abgr(255, 232, 92) : abgr(220, 216, 235), 1);
-    } else if (std::fmod(ui_time_, 0.95f) < 0.62f) {
-        std::string prompt = "Pulsa START";
+    if (!title_menu_open_ && std::fmod(ui_time_, 0.95f) < 0.62f) {
+        std::string prompt = texts_.get(27);
+        if (prompt.empty()) prompt = "Pulsa START";
         int pw = font_ui_.measure(prompt, 1);
         draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 60 - pw / 2, 79, prompt, abgr(248, 226, 92), 1);
     }
@@ -1397,18 +2088,42 @@ void UrbzGame::render_title(uint32_t* fb) {
         }
     }
 
+    if (title_menu_open_) {
+        std::vector<std::string> opts;
+        opts.push_back(texts_.get(28).empty() ? "Crear un Urb" : texts_.get(28));
+        if (has_save_) opts.push_back(texts_.get(29).empty() ? "Cargar un Urb" : texts_.get(29));
+        opts.push_back("Modo Libre (10 Zonas)");
+
+        int mw = 196, mh = 18 + static_cast<int>(opts.size()) * 24;
+        int mx = 22, my = 142;
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, mx - 2, my - 2, mw + 4, mh + 4, abgr(32, 10, 52));
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, mx, my, mw, mh, abgr(162, 102, 208));
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, mx + 3, my + 3, mw - 6, mh - 6, abgr(62, 20, 96));
+
+        for (size_t i = 0; i < opts.size(); ++i) {
+            int oy = my + 9 + static_cast<int>(i) * 24;
+            bool sel = (static_cast<int>(i) == title_cursor_);
+            draw_rect_buf(fb, SCREEN_W, SCREEN_H, mx + 8, oy, mw - 16, 19,
+                          sel ? abgr(168, 44, 255) : abgr(48, 16, 76));
+            int tw = font_ui_.measure(opts[i], 1);
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, mx + (mw - tw) / 2, oy + 4, opts[i],
+                          sel ? abgr(255, 248, 128) : abgr(255, 255, 255), 1);
+        }
+    }
+
     std::string copy = "(c) 2004 Electronic Arts Inc. - Port PSP";
     int cw = font_hud_.measure(copy, 1);
     draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, (SCREEN_W - cw) / 2, 256, copy, abgr(236, 232, 248), 1);
 }
 
 // ============================================================================
-// Screen 2: Real ROM Create-a-Bod
+// Screen 2: Real ROM Create-a-Bod (All 4 Authentic GBA Phases!)
 // ============================================================================
 
 void UrbzGame::render_create_a_bod(uint32_t* fb) {
     int scroll = static_cast<int>(ui_time_ * 16.0f);
 
+    // 1. Scrolling blue Urb silhouette wallpaper (0x1E8516C) across full 480x272 + 240x160
     if (!ui_create_bg_tile_.pixels.empty()) {
         int tw = ui_create_bg_tile_.width, th = ui_create_bg_tile_.height;
         for (int y = 0; y < SCREEN_H; ++y) {
@@ -1425,57 +2140,263 @@ void UrbzGame::render_create_a_bod(uint32_t* fb) {
         }
     }
 
-    draw_urb_buf(gba_fb_.data(), GBA_W, GBA_H, player_app_, cab_preview_dir_, cab_preview_flip_,
-                 0, 0, 183, 134, 2);
-    draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_create_frame_, 0, 0);
+    // Phases 0 & 1 use the exact GBA 240x160 purple frame (create_frame.utex) with live 2x Urb + real shadow!
+    if (cab_phase_ == 0 || cab_phase_ == 1) {
+        int bob = (static_cast<int>(ui_time_ * 2.5f) % 2);
+        draw_urb_buf(gba_fb_.data(), GBA_W, GBA_H, player_app_, cab_preview_dir_, cab_preview_flip_,
+                     0, 0, 183, 134 - bob, 2, true);
+        draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_create_frame_, 0, 0);
 
-    std::string hdr = "Crear-un-Urb";
-    draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 63 - font_ui_.measure(hdr) / 2, 9, hdr, abgr(255, 255, 255));
-    draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 180 - font_ui_.measure(player_app_.name) / 2, 9, player_app_.name, abgr(255, 255, 255));
+        std::string hdr = (cab_phase_ == 0) ? texts_.get(3732) : texts_.get(3738);
+        if (hdr.empty()) hdr = (cab_phase_ == 0) ? "Crea un cuerpo" : "Elige la ropa";
+        draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 63 - font_ui_.measure(hdr) / 2, 9, hdr, abgr(255, 255, 255));
+        draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 180 - font_ui_.measure(player_app_.name) / 2, 9, player_app_.name, abgr(255, 255, 255));
 
-    static const char* GENDER_N[2] = { "Chico", "Chica" };
-    static const char* SKIN_N[4]   = { "Clara", "Media", "Canela", "Oscura" };
-    static const char* HAIR_N[4]   = { "Clásico", "Rapado", "Urbano", "Largo" };
-    static const char* HCOL_N[6]   = { "Castaño", "Rubio", "Pelirrojo", "Negro", "Azul", "Rosa" };
-    static const char* OUTFIT_N[6] = { "Verde", "Rojo", "Azul", "Morado", "Naranja", "Blanco" };
+        if (cab_phase_ == 0) {
+            static const char* GENDER_N[2] = { "Chico", "Chica" };
+            static const char* SKIN_N[4]   = { "Clara", "Media", "Canela", "Oscura" };
+            static const char* HAIR_N[4]   = { "Clásico", "Rapado", "Urbano", "Largo" };
+            static const char* HCOL_N[6]   = { "Castaño", "Rubio", "Pelirrojo", "Negro", "Azul", "Rosa" };
+            std::string labels[4] = {
+                std::string("Género: ") + GENDER_N[player_app_.gender],
+                std::string("Piel: ")   + SKIN_N[player_app_.skin_tone],
+                std::string("Pelo: ")   + HAIR_N[player_app_.hair_style],
+                std::string("Color: ")  + HCOL_N[player_app_.hair_color],
+            };
+            for (int i = 0; i < 4; ++i) {
+                int by = 43 + i * 24;
+                bool active = (cab_cursor_ == i);
+                if (active) draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_create_sel_bar_, 8, by - 1);
+                int tw = font_ui_.measure(labels[i]);
+                draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 64 - tw / 2, by + 2, labels[i],
+                              active ? abgr(255, 248, 128) : abgr(255, 255, 255));
+            }
+        } else {
+            static const char* SHIRT_N[6] = { "Verde", "Roja", "Azul", "Morada", "Naranja", "Blanca" };
+            static const char* PANTS_N[5] = { "Marrón", "Vaquero", "Negro", "Beige", "Burdeos" };
+            std::string labels[3] = {
+                texts_.get(3739 + cab_style_),
+                std::string("Camisa: ") + SHIRT_N[player_app_.shirt_color],
+                std::string(player_app_.gender == 0 ? "Pantalón: " : "Falda: ") + PANTS_N[player_app_.pants_color],
+            };
+            for (int i = 0; i < 3; ++i) {
+                int by = 43 + i * 24;
+                bool active = (cab_cursor_ == i);
+                if (active) draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_create_sel_bar_, 8, by - 1);
+                int tw = font_ui_.measure(labels[i]);
+                draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 64 - tw / 2, by + 2, labels[i],
+                              active ? abgr(255, 248, 128) : abgr(255, 255, 255));
+            }
+        }
 
-    std::string labels[5] = {
-        std::string("Género: ") + GENDER_N[player_app_.gender],
-        std::string("Piel: ")   + SKIN_N[player_app_.skin_tone],
-        std::string("Pelo: ")   + HAIR_N[player_app_.hair_style],
-        std::string("Color: ")  + HCOL_N[player_app_.hair_color],
-        std::string("Ropa: ")   + OUTFIT_N[player_app_.shirt_color],
-    };
+        int ok_idx = (cab_phase_ == 0) ? 4 : 3;
+        draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_btn_a_, 14, 137);
+        bool ok_active = (cab_cursor_ == ok_idx);
+        if (ok_active) draw_rect_buf(gba_fb_.data(), GBA_W, GBA_H, 34, 138, 66, 14, abgr(168, 44, 255));
+        std::string ok_lbl = texts_.get(3737).empty() ? "Aceptar" : texts_.get(3737);
+        draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 38, 140, ok_lbl,
+                      ok_active ? abgr(255, 248, 128) : abgr(255, 255, 255));
 
-    for (int slot = 0; slot < 4; ++slot) {
-        int opt_i = cab_scroll_ + slot;
-        if (opt_i < 0 || opt_i >= 5) continue;
-        int by = 43 + slot * 24;
-        bool active = (cab_cursor_ == opt_i);
-        if (active) draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_create_sel_bar_, 8, by - 1);
-        int tw = font_ui_.measure(labels[opt_i]);
-        draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 64 - tw / 2, by + 2, labels[opt_i],
-                      active ? abgr(255, 248, 128) : abgr(255, 255, 255));
+        // Blit 240x160 centered onto 480x272
+        constexpr int DST_W = 408;
+        constexpr int DST_X = (SCREEN_W - DST_W) / 2;
+        for (int dy = 0; dy < SCREEN_H; ++dy) {
+            int sy = (dy * GBA_H) / SCREEN_H;
+            const uint32_t* srow = gba_fb_.data() + sy * GBA_W;
+            uint32_t* drow = fb + dy * SCREEN_W + DST_X;
+            for (int dx = 0; dx < DST_W; ++dx) drow[dx] = srow[(dx * GBA_W) / DST_W];
+        }
+        return;
     }
 
-    draw_sprite_buf(gba_fb_.data(), GBA_W, GBA_H, ui_btn_a_, 14, 137);
-    bool ok_active = (cab_cursor_ == 5);
-    if (ok_active) draw_rect_buf(gba_fb_.data(), GBA_W, GBA_H, 34, 138, 34, 14, abgr(168, 44, 255));
-    draw_gba_text(gba_fb_.data(), GBA_W, GBA_H, font_ui_, 38, 140, "OK",
-                  ok_active ? abgr(255, 248, 128) : abgr(255, 255, 255));
+    // Phase 2: Preguntas (Authentic GBA Rep Group Personality Quiz!)
+    if (cab_phase_ == 2) {
+        int bx = 24, by = 18, bw = SCREEN_W - 48, bh = SCREEN_H - 36;
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx - 2, by - 2, bw + 4, bh + 4, abgr(32, 10, 52));
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx, by, bw, bh, abgr(164, 104, 210));
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx + 4, by + 4, bw - 8, bh - 8, abgr(58, 18, 92));
 
-    constexpr int DST_W = 408;
-    constexpr int DST_X = (SCREEN_W - DST_W) / 2;
-    for (int dy = 0; dy < SCREEN_H; ++dy) {
-        int sy = (dy * GBA_H) / SCREEN_H;
-        const uint32_t* srow = gba_fb_.data() + sy * GBA_W;
-        uint32_t* drow = fb + dy * SCREEN_W + DST_X;
-        for (int dx = 0; dx < DST_W; ++dx) drow[dx] = srow[(dx * GBA_W) / DST_W];
+        // Header bar
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx + 8, by + 8, bw - 16, 22, abgr(112, 52, 162));
+        std::string title = quiz_done_ ? "Grupo Rep" : (texts_.get(3753) + " (" + std::to_string(quiz_q_ + 1) + "/4)");
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, bx + (bw - font_ui_.measure(title)) / 2, by + 13, title, abgr(255, 238, 112));
+
+        if (!quiz_done_) {
+            const auto& q = QUIZ_DEFS[quiz_q_];
+            std::string qtxt = texts_.get(q.q_str);
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, bx + 16, by + 40, qtxt, abgr(255, 255, 255), 1, bw - 32);
+
+            for (int i = 0; i < q.num_opts; ++i) {
+                int oy = by + 96 + i * 28;
+                bool sel = (i == quiz_cursor_);
+                draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx + 16, oy, bw - 32, 22,
+                              sel ? abgr(168, 44, 255) : abgr(42, 14, 68));
+                size_t sid = q.opt_str[i];
+                if (quiz_q_ == 0 && i == 0 && player_app_.gender == 1) sid = 39; // "La reina de Miniópolis"
+                std::string opt = texts_.get(sid);
+                draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, bx + 26, oy + 5, opt,
+                              sel ? abgr(255, 248, 128) : abgr(240, 236, 250), 1);
+            }
+        } else {
+            // Show Rep Group Result + live Urb preview!
+            draw_urb_buf(fb, SCREEN_W, SCREEN_H, player_app_, cab_preview_dir_, cab_preview_flip_,
+                         0, 0, bx + bw - 74, by + 184, 2, true);
+            std::string lbl = texts_.get(3754).empty() ? "Tu Grupo Rep es" : texts_.get(3754);
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, bx + 24, by + 64, lbl + ":", abgr(236, 224, 255), 1);
+            std::string grp = rep_group_name(player_app_.rep_group);
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_big_, bx + 24, by + 90, grp, abgr(255, 236, 92), 1);
+
+            static const char* GRP_DESC[4] = {
+                "Los reyes de la calle, el estilo urbano y las motos.",
+                "Mentes brillantes de la tecnología y la ciencia.",
+                "Almas creativas de la música, el arte y el café.",
+                "Amantes del lujo, las fiestas VIP y los Simoleons.",
+            };
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, bx + 24, by + 126,
+                          GRP_DESC[player_app_.rep_group], abgr(220, 210, 240), 1, bw - 160);
+
+            draw_sprite_buf(fb, SCREEN_W, SCREEN_H, ui_btn_a_, bx + 24, by + bh - 34);
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, bx + 44, by + bh - 31, "Continuar", abgr(255, 248, 128));
+        }
+        return;
+    }
+
+    // Phase 3: Ponle nombre al Urb (Authentic GBA Virtual Keyboard + Confirmation!)
+    int bx = 22, by = 14, bw = SCREEN_W - 44, bh = SCREEN_H - 28;
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx - 2, by - 2, bw + 4, bh + 4, abgr(32, 10, 52));
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx, by, bw, bh, abgr(164, 104, 210));
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx + 4, by + 4, bw - 8, bh - 8, abgr(58, 18, 92));
+
+    std::string hdr = texts_.get(3758).empty() ? "Ponle nombre al Urb" : texts_.get(3758);
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, bx + 16, by + 12, hdr, abgr(255, 236, 108));
+
+    // Name input box
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx + 16, by + 30, 244, 24, abgr(34, 12, 54));
+    std::string shown = player_app_.name + (std::fmod(ui_time_, 0.8f) < 0.4f ? "_" : "");
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_big_, bx + 24, by + 34, shown, abgr(255, 255, 255));
+
+    // Urb preview on the right with ground shadow
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, bx + 286, by + 30, 130, 174, abgr(30, 26, 78));
+    draw_urb_buf(fb, SCREEN_W, SCREEN_H, player_app_, cab_preview_dir_, cab_preview_flip_,
+                 0, 0, bx + 351, by + 178, 2, true);
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, bx + 300, by + 208,
+                  std::string("Rep: ") + rep_group_name(player_app_.rep_group), abgr(220, 200, 255));
+
+    // 4x9 GBA Virtual Keyboard
+    const char** rows = kbd_lower_ ? KBD_LOWER : KBD_UPPER;
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 9; ++c) {
+            int kx = bx + 16 + c * 28;
+            int ky = by + 66 + r * 30;
+            bool sel = (!cab_confirm_open_ && r == kbd_row_ && c == kbd_col_);
+            if (r < 3) {
+                draw_rect_buf(fb, SCREEN_W, SCREEN_H, kx, ky, 24, 24,
+                              sel ? abgr(178, 52, 255) : abgr(88, 36, 132));
+                char buf[2] = { rows[r][c], '\0' };
+                draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, kx + 8, ky + 6, buf,
+                              sel ? abgr(255, 248, 128) : abgr(255, 255, 255));
+            }
+        }
+    }
+    // Bottom utility buttons: a-z/A-Z, Borrar, OK
+    const char* util_lbl[3] = { kbd_lower_ ? "MAY" : "min", "Borrar", "OK" };
+    for (int u = 0; u < 3; ++u) {
+        int ux = bx + 16 + u * 84;
+        int uy = by + 66 + 3 * 30;
+        bool sel = (!cab_confirm_open_ && kbd_row_ == 3 && (kbd_col_ / 3) == u);
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, ux, uy, 80, 24,
+                      sel ? abgr(178, 52, 255) : abgr(88, 36, 132));
+        int tw = font_ui_.measure(util_lbl[u]);
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, ux + (80 - tw) / 2, uy + 6, util_lbl[u],
+                      sel ? abgr(255, 248, 128) : abgr(255, 255, 255));
+    }
+
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, bx + 16, by + bh - 22,
+                  "[X/Esp] Letra  [O/Esc] Borrar  [START] Listo", abgr(220, 200, 255));
+
+    // Confirmation dialog ("¿Seguro que quieres este Urb? Sí / No")
+    if (cab_confirm_open_) {
+        int cx = 100, cy = 86, cw = 280, ch = 96;
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, cx - 2, cy - 2, cw + 4, ch + 4, abgr(24, 8, 40));
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, cx, cy, cw, ch, abgr(172, 114, 218));
+        draw_rect_buf(fb, SCREEN_W, SCREEN_H, cx + 4, cy + 4, cw - 8, ch - 8, abgr(62, 20, 96));
+        std::string ask = texts_.get(3755).empty() ? "¿Seguro que quieres este Urb?" : texts_.get(3755);
+        draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, cx + (cw - font_ui_.measure(ask)) / 2, cy + 18, ask, abgr(255, 255, 255));
+
+        const char* yn[2] = { "Sí", "No" };
+        for (int i = 0; i < 2; ++i) {
+            int ox = cx + 44 + i * 108;
+            bool sel = (cab_confirm_cursor_ == i);
+            draw_rect_buf(fb, SCREEN_W, SCREEN_H, ox, cy + 52, 84, 24, sel ? abgr(168, 44, 255) : abgr(42, 14, 68));
+            draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, ox + (84 - font_ui_.measure(yn[i])) / 2, cy + 58, yn[i],
+                          sel ? abgr(255, 248, 128) : abgr(255, 255, 255));
+        }
     }
 }
 
 // ============================================================================
-// Screen 3: Real GBA Rooms + Real 3D Portrait Dialogue + Real Purple HUD
+// Screen 3: Intro Cinematic ("¡Mira! La legendaria Miniópolis...")
+// ============================================================================
+
+void UrbzGame::render_intro_cinematic(uint32_t* fb) {
+    // Draw live panning real GBA map behind authentic letterbox bars!
+    const int cx0 = static_cast<int>(cam_x_);
+    const int cy0 = static_cast<int>(cam_y_);
+    for (int sy = 0; sy < SCREEN_H; ++sy) {
+        int wy = cy0 + sy;
+        uint32_t* drow = fb + sy * SCREEN_W;
+        if (wy < 0 || wy >= cur_room_data_.height) {
+            std::fill(drow, drow + SCREEN_W, 0xFF000000u);
+            continue;
+        }
+        const uint16_t* srow = cur_room_data_.bg16.data() + size_t(wy) * size_t(cur_room_data_.width);
+        const uint16_t* frow = cur_room_data_.fg16.data() + size_t(wy) * size_t(cur_room_data_.width);
+        for (int sx = 0; sx < SCREEN_W; ++sx) {
+            int wx = cx0 + sx;
+            if (wx < 0 || wx >= cur_room_data_.width) { drow[sx] = 0xFF000000u; continue; }
+            uint16_t f = frow[wx];
+            drow[sx] = (f & 0x8000u) ? expand_abgr1555(f) : expand_abgr1555(srow[wx]);
+        }
+    }
+
+    // Cinematic letterbox bars (top & bottom)
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, 0, 0, SCREEN_W, 34, abgr(12, 6, 22));
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, 0, SCREEN_H - 68, SCREEN_W, 68, abgr(12, 6, 22));
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, 0, 34, SCREEN_W, 2, abgr(148, 84, 204));
+    draw_rect_buf(fb, SCREEN_W, SCREEN_H, 0, SCREEN_H - 70, SCREEN_W, 2, abgr(148, 84, 204));
+
+    // Exact Spanish ROM intro narration (strings 15..21)!
+    std::string line1, line2;
+    if (cine_slide_ == 0) {
+        line1 = format_rom_str(15); // "¡Mira!"
+        line2 = format_rom_str(16); // "La legendaria Miniópolis..."
+    } else if (cine_slide_ == 1) {
+        line1 = format_rom_str(17); // "Aquí no eres más que"
+        line2 = format_rom_str(18); // "otra cara anónima..."
+    } else if (cine_slide_ == 2) {
+        line1 = format_rom_str(19); // "intentando ser respetada"
+        line2 = format_rom_str(20); // "por tus colegas <Grupo Rep>."
+    } else {
+        line1 = format_rom_str(21); // "Ésta es tu aventura urbana"
+        line2 = "Torre del Rey - Azotea";
+    }
+
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_big_, (SCREEN_W - font_big_.measure(line1)) / 2,
+                  SCREEN_H - 58, line1, abgr(255, 240, 108));
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_ui_, (SCREEN_W - font_ui_.measure(line2)) / 2,
+                  SCREEN_H - 32, line2, abgr(255, 255, 255));
+
+    std::string skip = "[START] Saltar";
+    draw_gba_text(fb, SCREEN_W, SCREEN_H, font_hud_, SCREEN_W - font_hud_.measure(skip) - 10, 11, skip, abgr(200, 180, 232));
+
+    if (fade_timer_ > 0.0f) {
+        uint8_t a = static_cast<uint8_t>(std::min(255.0f, (fade_timer_ / 0.24f) * 255.0f));
+        draw_rect_alpha_buf(fb, SCREEN_W, SCREEN_H, 0, 0, SCREEN_W, SCREEN_H, abgr(10, 4, 18, a));
+    }
+}
+
+// ============================================================================
+// Screen 4: Real GBA World + Branching 3D Portrait Dialogue + START Pause Menu
 // ============================================================================
 
 void UrbzGame::render_world(uint32_t* fb) {
@@ -1498,7 +2419,18 @@ void UrbzGame::render_world(uint32_t* fb) {
         }
     }
 
-    // 2. Depth-sorted entities
+    // 1b. Draw authentic blue job sign on King Tower Rooftop (Room 2) so player clearly spots it!
+    if (cur_room_ == 2) {
+        int bx = (114 - cx0) * scale;
+        int by = (290 - cy0) * scale;
+        draw_shadow_buf(fb, SCREEN_W, VIEW_H, bx, by + 2 * scale, 9 * scale, 4 * scale);
+        draw_rect_buf(fb, SCREEN_W, VIEW_H, bx - 2 * scale, by - 22 * scale, 4 * scale, 22 * scale, abgr(110, 122, 148));
+        draw_rect_buf(fb, SCREEN_W, VIEW_H, bx - 12 * scale, by - 36 * scale, 24 * scale, 16 * scale, abgr(24, 52, 132));
+        draw_rect_buf(fb, SCREEN_W, VIEW_H, bx - 10 * scale, by - 34 * scale, 20 * scale, 12 * scale, abgr(48, 144, 248));
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx - 4 * scale, by - 33 * scale, "$", abgr(255, 244, 112), scale);
+    }
+
+    // 2. Depth-sorted entities with real GBA ground shadows
     struct DrawItem { float y; int kind; int idx; };
     std::vector<DrawItem> list;
     list.push_back({ py_, 1, 0 });
@@ -1517,16 +2449,17 @@ void UrbzGame::render_world(uint32_t* fb) {
                             (int(o.x) - cx0) * scale, (int(o.y) - cy0) * scale, false, scale);
         } else if (it.kind == 1) {
             int amode = using_object_ ? 2 : (moving_ ? 1 : 0);
+            int stair_bob = (on_stairs_ && moving_) ? ((anim_frame_ % 3 == 0) ? -1 : 0) : 0;
             draw_urb_buf(fb, SCREEN_W, VIEW_H, player_app_, p_dir_, facing_left_,
-                         amode, anim_frame_, (int(px_) - cx0) * scale, (int(py_) - cy0) * scale, scale);
+                         amode, anim_frame_, (int(px_) - cx0) * scale, (int(py_) - cy0 + stair_bob) * scale, scale, true);
         } else {
             const auto& n = npcs_[it.idx];
             draw_urb_buf(fb, SCREEN_W, VIEW_H, n.app, n.dir, n.flip_x,
-                         0, 0, (int(n.x) - cx0) * scale, (int(n.y) - cy0) * scale, scale);
+                         0, 0, (int(n.x) - cx0) * scale, (int(n.y) - cy0) * scale, scale, true);
         }
     }
 
-    // 3. Real Room Foreground Overlay (Layer 2: handrails, lampposts, walls in front of Urb!)
+    // 3. Real Room Foreground Overlay (Layer 2: handrails, lampposts, fences in front of Urb!)
     for (int sy = 0; sy < VIEW_H; ++sy) {
         int wy = cy0 + sy / scale;
         if (wy < 0 || wy >= cur_room_data_.height) continue;
@@ -1553,12 +2486,17 @@ void UrbzGame::render_world(uint32_t* fb) {
         draw_sprite_buf(fb, SCREEN_W, VIEW_H, ui_bubble_excl_, sx, sy, false, scale);
     }
 
-    // 5. Golden interaction arrow
-    if (!menu_open_ && !dialog_open_ && !using_object_ && !buy_mode_ && nearest_kind_ != 0) {
-        float tx = (nearest_kind_ == 1) ? objects_[nearest_idx_].x : npcs_[nearest_idx_].x;
-        float ty = (nearest_kind_ == 1) ? objects_[nearest_idx_].y : npcs_[nearest_idx_].y;
-        int bob = int(std::sin(ui_time_ * 7.5f) * 3.0f * scale);
-        draw_yellow_arrow_buf(fb, SCREEN_W, VIEW_H, (int(tx) - cx0) * scale, (int(ty) - cy0 - 38) * scale + bob, scale);
+    // 5. Golden interaction arrow (or objective beacon on Window-Washing sign!)
+    if (!menu_open_ && !dialog_open_ && !start_menu_open_ && !using_object_ && !buy_mode_) {
+        if (nearest_kind_ != 0) {
+            float tx = (nearest_kind_ == 1) ? objects_[nearest_idx_].x : npcs_[nearest_idx_].x;
+            float ty = (nearest_kind_ == 1) ? objects_[nearest_idx_].y : npcs_[nearest_idx_].y;
+            int bob = int(std::sin(ui_time_ * 7.5f) * 3.0f * scale);
+            draw_yellow_arrow_buf(fb, SCREEN_W, VIEW_H, (int(tx) - cx0) * scale, (int(ty) - cy0 - 40) * scale + bob, scale);
+        } else if (cur_room_ == 2 && story_stage_ == 0) {
+            int bob = int(std::sin(ui_time_ * 7.5f) * 3.0f * scale);
+            draw_yellow_arrow_buf(fb, SCREEN_W, VIEW_H, (114 - cx0) * scale, (290 - cy0 - 50) * scale + bob, scale);
+        }
     }
 
     // 6. Vertical blue progress bar during timed interactions
@@ -1573,31 +2511,31 @@ void UrbzGame::render_world(uint32_t* fb) {
         if (fill_h > 0) draw_rect_buf(fb, SCREEN_W, VIEW_H, px_s + 2 * scale, py_s + bh - 2 * scale - fill_h, bw - 4 * scale, fill_h, abgr(44, 152, 248));
     }
 
-    // 7. Top room pill + quick controls hint
-    if (!dialog_open_) {
+    // 7. Top room pill + authentic START menu hint
+    if (!dialog_open_ && !start_menu_open_) {
         char rbuf[64];
-        std::snprintf(rbuf, sizeof(rbuf), "%d/%d %s", cur_room_ + 1, NUM_ROOMS, cur_room_data_.name.c_str());
+        std::snprintf(rbuf, sizeof(rbuf), "%s", cur_room_data_.name.c_str());
         int rw = font_hud_.measure(rbuf, 1);
         draw_rect_alpha_buf(fb, SCREEN_W, VIEW_H, 6, 5, rw + 12, 16, abgr(32, 14, 52, 195));
         draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, 12, 8, rbuf, abgr(255, 255, 255), 1);
 
-        std::string hint = "[L/R] Zonas  [START] Guardar";
+        std::string hint = "[START] Objetivos/Menú";
         int hw = font_hud_.measure(hint, 1);
         draw_rect_alpha_buf(fb, SCREEN_W, VIEW_H, SCREEN_W - hw - 14, 5, hw + 10, 16, abgr(32, 14, 52, 195));
         draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, SCREEN_W - hw - 9, 8, hint, abgr(224, 200, 255), 1);
     }
 
     // 8. Toast notification banner
-    if (toast_timer_ > 0.0f) {
+    if (toast_timer_ > 0.0f && !start_menu_open_) {
         int tw = font_ui_.measure(toast_text_, 1);
         int tx = (SCREEN_W - tw) / 2;
-        draw_rect_alpha_buf(fb, SCREEN_W, VIEW_H, tx - 10, 26, tw + 20, 18, abgr(52, 18, 86, 230));
+        draw_rect_alpha_buf(fb, SCREEN_W, VIEW_H, tx - 10, 26, tw + 20, 18, abgr(52, 18, 86, 232));
         draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, tx, 30, toast_text_, abgr(255, 240, 104), 1);
     }
 
     // 9. Contextual Action Menu
     if (menu_open_) {
-        int mw = 186;
+        int mw = 196;
         int mh = 26 + int(menu_opts_.size()) * 20;
         int mx = (SCREEN_W - mw) / 2;
         int my = (VIEW_H - mh) / 2;
@@ -1615,9 +2553,11 @@ void UrbzGame::render_world(uint32_t* fb) {
         }
     }
 
-    // 10. REAL GBA DIALOGUE BOX WITH REAL 3D-RENDERED NPC PORTRAIT!
+    // 10. REAL GBA DIALOGUE BOX WITH FLOATING 3D PORTRAIT & BRANCHING PLAYER CHOICES!
     if (dialog_open_) {
-        // Draw real 3D-rendered GBA portrait (112x104) floating cleanly directly above the dialogue box (just like real GBA!)
+        bool has_choices = (dialog_seq_idx_ >= 0 && dialog_seq_idx_ < static_cast<int>(dialog_seq_.size()) &&
+                            !dialog_seq_[dialog_seq_idx_].opt_a.empty());
+
         if (dialog_portrait_ >= 0 && dialog_portrait_ < 20 && !portraits_[dialog_portrait_].pixels.empty()) {
             const Sprite& pr = portraits_[dialog_portrait_];
             int px_p = SCREEN_W - pr.width - 14;
@@ -1625,16 +2565,31 @@ void UrbzGame::render_world(uint32_t* fb) {
             draw_sprite_buf(fb, SCREEN_W, VIEW_H, pr, px_p, py_p, false, 1);
         }
 
-        // Authentic purple GBA dialogue box + top speaker nameplate
+        // Branching choice box floating on the left above the dialogue box (just like GBA!)
+        if (has_choices) {
+            const auto& st = dialog_seq_[dialog_seq_idx_];
+            int cw = 280, ch = 50;
+            int cx = 14, cy = VIEW_H - 152;
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, cx - 2, cy - 2, cw + 4, ch + 4, abgr(34, 12, 54));
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, cx, cy, cw, ch, abgr(166, 108, 212));
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, cx + 3, cy + 3, cw - 6, ch - 6, abgr(58, 18, 92));
+            const std::string* opts[2] = { &st.opt_a, &st.opt_b };
+            for (int i = 0; i < 2; ++i) {
+                int oy = cy + 6 + i * 20;
+                bool sel = (dialog_choice_cursor_ == i);
+                draw_rect_buf(fb, SCREEN_W, VIEW_H, cx + 6, oy, cw - 12, 18, sel ? abgr(168, 44, 255) : abgr(44, 14, 72));
+                draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, cx + 12, oy + 4, *opts[i],
+                              sel ? abgr(255, 248, 128) : abgr(255, 255, 255), 1);
+            }
+        }
+
         int bx = 12, by = VIEW_H - 78, bw = SCREEN_W - 24, bh = 72;
-        // Speaker nameplate tab
         int nw = std::max(112, font_ui_.measure(dialog_title_, 1) + 20);
         draw_rect_buf(fb, SCREEN_W, VIEW_H, bx - 2, by - 20, nw + 4, 22, abgr(34, 12, 54));
         draw_rect_buf(fb, SCREEN_W, VIEW_H, bx, by - 18, nw, 20, abgr(166, 108, 212));
         draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 3, by - 15, nw - 6, 15, abgr(74, 26, 112));
         draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, bx + 10, by - 12, dialog_title_, abgr(255, 236, 108), 1);
 
-        // Main dialogue box
         draw_rect_buf(fb, SCREEN_W, VIEW_H, bx - 2, by - 2, bw + 4, bh + 4, abgr(34, 12, 54));
         draw_rect_buf(fb, SCREEN_W, VIEW_H, bx, by, bw, bh, abgr(166, 108, 212));
         draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 4, by + 4, bw - 8, bh - 8, abgr(62, 20, 96));
@@ -1661,12 +2616,99 @@ void UrbzGame::render_world(uint32_t* fb) {
         draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 90, by + 78, "[B/Esc] Salir", abgr(255, 180, 180), 1);
     }
 
+    // 12. Authentic START Pause Menu (Objetivos / Rep / Bolsillos / Ciudad)
+    if (start_menu_open_) {
+        render_start_menu(fb);
+    }
+
     if (fade_timer_ > 0.0f) {
-        uint8_t a = static_cast<uint8_t>(std::min(255.0f, (fade_timer_ / 0.22f) * 255.0f));
+        uint8_t a = static_cast<uint8_t>(std::min(255.0f, (fade_timer_ / 0.24f) * 255.0f));
         draw_rect_alpha_buf(fb, SCREEN_W, VIEW_H, 0, 0, SCREEN_W, VIEW_H, abgr(12, 6, 20, a));
     }
 
     render_purple_hud(fb);
+}
+
+void UrbzGame::render_start_menu(uint32_t* fb) {
+    int bx = 26, by = 10, bw = SCREEN_W - 52, bh = VIEW_H - 20;
+    draw_rect_buf(fb, SCREEN_W, VIEW_H, bx - 2, by - 2, bw + 4, bh + 4, abgr(28, 10, 48));
+    draw_rect_buf(fb, SCREEN_W, VIEW_H, bx, by, bw, bh, abgr(166, 108, 212));
+    draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 4, by + 4, bw - 8, bh - 8, abgr(58, 18, 92));
+
+    // 4 GBA tabs across top
+    const char* TABS[4] = { "Objetivos", "Rep", "Bolsillos", "Ciudad" };
+    int tw = (bw - 16) / 4;
+    for (int t = 0; t < 4; ++t) {
+        int tx = bx + 8 + t * tw;
+        bool active = (t == start_menu_tab_);
+        draw_rect_buf(fb, SCREEN_W, VIEW_H, tx, by + 8, tw - 4, 20, active ? abgr(168, 44, 255) : abgr(42, 14, 68));
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, tx + (tw - 4 - font_ui_.measure(TABS[t])) / 2, by + 12, TABS[t],
+                      active ? abgr(255, 248, 128) : abgr(215, 200, 235));
+    }
+
+    int cy = by + 36;
+    if (start_menu_tab_ == 0) {
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, bx + 16, cy, "Capítulo 1: Torre del Rey", abgr(255, 232, 104));
+        struct GoalRow { bool done; const char* text; };
+        GoalRow goals[4] = {
+            { goal_washed_,     "Limpiar las ventanas en la Azotea" },
+            { goal_ate_,        "Comer en la expendedora gratis (Vestíbulo)" },
+            { goal_showered_,   "Ducharte en el Ático incompleto" },
+            { goal_met_darius_, "Hablar con Darius en la Plaza de Miniópolis" },
+        };
+        for (int i = 0; i < 4; ++i) {
+            int gy = cy + 22 + i * 24;
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 16, gy, bw - 32, 19, abgr(44, 14, 72));
+            std::string line = std::string(goals[i].done ? "[OK] " : "[  ] ") + goals[i].text;
+            draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 22, gy + 5, line,
+                          goals[i].done ? abgr(118, 255, 132) : abgr(255, 255, 255));
+        }
+    } else if (start_menu_tab_ == 1) {
+        std::string gline = "Grupo Rep: " + std::string(rep_group_name(player_app_.rep_group));
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, bx + 16, cy, gline, abgr(255, 232, 104));
+        int shown = 0;
+        for (const auto& n : npcs_) {
+            if (shown >= 5) break;
+            int ry = cy + 22 + shown * 22;
+            draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 18, ry + 3, n.name, abgr(255, 255, 255));
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 190, ry + 4, 150, 10, abgr(34, 12, 54));
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 192, ry + 6, (146 * n.relation) / 100, 6, abgr(48, 218, 72));
+            draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 350, ry + 3, std::to_string(n.relation) + "%", abgr(220, 210, 245));
+            ++shown;
+        }
+    } else if (start_menu_tab_ == 2) {
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_ui_, bx + 16, cy, "Bolsillos de " + player_app_.name, abgr(255, 232, 104));
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 20, cy + 24, "* Cubo y limpiacristales de Torre del Rey", abgr(255, 255, 255));
+        if (story_stage_ >= 2) {
+            draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 20, cy + 44, "* Llave provisional del Ático incompleto", abgr(148, 255, 160));
+        }
+        int bought = 0;
+        for (const auto& o : objects_) if (o.user_bought) ++bought;
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 20, cy + 68,
+                      "Muebles comprados: " + std::to_string(bought) + "  |  Simoleons: $" + std::to_string(simoleons_),
+                      abgr(220, 200, 255));
+        draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 20, cy + 92,
+                      "Consejo: Mantén [Shift / Cuadrado] para correr.", abgr(255, 236, 130));
+    } else {
+        // Tab 3: Guardar + Viaje Rápido (10 zonas) + Volver al Título
+        int total_items = NUM_ROOMS + 2;
+        int start_i = std::max(0, start_menu_cursor_ - 5);
+        for (int row = 0; row < 6 && (start_i + row) < total_items; ++row) {
+            int idx = start_i + row;
+            int iy = cy + row * 21;
+            bool sel = (idx == start_menu_cursor_);
+            draw_rect_buf(fb, SCREEN_W, VIEW_H, bx + 14, iy, bw - 28, 18, sel ? abgr(168, 44, 255) : abgr(42, 14, 68));
+            std::string lbl;
+            if (idx == 0) lbl = "Guardar partida (urbz_save.dat)";
+            else if (idx <= NUM_ROOMS) lbl = "Viajar: " + std::string(ROOMS_META[idx - 1].name);
+            else lbl = "Volver a la Pantalla de Título";
+            draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 22, iy + 4, lbl,
+                          sel ? abgr(255, 248, 128) : abgr(255, 255, 255));
+        }
+    }
+
+    draw_gba_text(fb, SCREEN_W, VIEW_H, font_hud_, bx + 14, by + bh - 18,
+                  "[L/R] Pestañas   [X/Esp] Elegir   [START/Esc] Volver", abgr(216, 198, 244));
 }
 
 void UrbzGame::render_purple_hud(uint32_t* fb) {
@@ -1708,8 +2750,10 @@ void UrbzGame::render_purple_hud(uint32_t* fb) {
 
 void UrbzGame::render(uint32_t* framebuffer) {
     switch (screen_) {
-        case GameScreen::TITLE:        render_title(framebuffer); break;
-        case GameScreen::CREATE_A_BOD: render_create_a_bod(framebuffer); break;
-        case GameScreen::PLAYING:      render_world(framebuffer); break;
+        case GameScreen::INTRO_SPLASH:    render_intro_splash(framebuffer); break;
+        case GameScreen::TITLE:           render_title(framebuffer); break;
+        case GameScreen::CREATE_A_BOD:    render_create_a_bod(framebuffer); break;
+        case GameScreen::INTRO_CINEMATIC: render_intro_cinematic(framebuffer); break;
+        case GameScreen::PLAYING:         render_world(framebuffer); break;
     }
 }
